@@ -154,18 +154,18 @@ function sendWelcomeEmail($guestEmail, $guestName, $bookingId, $checkIn, $checkO
         <p>Bonjour <strong>' . htmlspecialchars($guestName) . '</strong>,</p>
         <p>Nous avons le plaisir de vous confirmer votre réservation pour votre séjour au <strong>Chalet CosyNest</strong> (Vars 2000) du <strong>' . htmlspecialchars($checkIn) . '</strong> au <strong>' . htmlspecialchars($checkOut) . '</strong>.</p>
         
-        <p style="margin-top: 20px; font-weight: bold;">Afin de préparer au mieux votre arrivée et débloquer vos digicodes d\'accès :</p>';
+        <p style="margin-top: 20px; font-weight: bold;">Afin de préparer au mieux votre arrivée et débloquer le code de la boîte à clés :</p>';
 
     if ($isDirect) {
         $htmlContent .= '
         <div class="step"><span class="step-num">1.</span> ✍️ <strong>Signature du contrat de location</strong> : Signez électroniquement votre contrat de location saisonnière.</div>
         <div class="step"><span class="step-num">2.</span> 🛡️ <strong>Empreinte de caution en ligne</strong> : Validez votre caution sécurisée via Swikly.</div>
         <div class="step"><span class="step-num">3.</span> 🪪 <strong>Vérification d\'identité</strong> : Transmettez votre pièce d\'identité (analyse IA).</div>
-        <div class="step"><span class="step-num">4.</span> 🔑 <strong>Digicode Serrure Igloohome</strong> : Récupérez votre code d\'accès personnel.</div>';
+        <div class="step"><span class="step-num">4.</span> 🔑 <strong>Boîte à clés extérieure Igloohome</strong> : Récupérez votre code PIN temporaire.</div>';
     } else {
         $htmlContent .= '
         <div class="step"><span class="step-num">1.</span> 🪪 <strong>Vérification d\'identité</strong> : Transmettez votre pièce d\'identité (analyse IA).</div>
-        <div class="step"><span class="step-num">2.</span> 🔑 <strong>Digicode Serrure Igloohome</strong> : Récupérez votre code d\'accès personnel.</div>';
+        <div class="step"><span class="step-num">2.</span> 🔑 <strong>Boîte à clés extérieure Igloohome</strong> : Récupérez votre code PIN temporaire.</div>';
     }
 
     $htmlContent .= '

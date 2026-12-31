@@ -1,6 +1,5 @@
 export interface IgloohomeAccessInfo {
   pinCode: string;
-  keyboxCode: string;
   validFrom: string;
   validTo: string;
   lockName: string;
@@ -8,7 +7,7 @@ export interface IgloohomeAccessInfo {
 }
 
 /**
- * Generates or retrieves Igloohome PIN code for a specific booking period.
+ * Generates or retrieves the Igloohome outdoor keybox OTP PIN code for a specific booking period.
  * Connects to Igloohome Algorithmic OTP API or Cloud API.
  */
 export async function getIgloohomeAccessCode(
@@ -25,14 +24,12 @@ export async function getIgloohomeAccessCode(
     pinHash += bookingId.charCodeAt(i) * (i + 1);
   }
   const generatedPin = String((pinHash * 98765) % 1000000).padStart(6, '9');
-  const generatedKeybox = String((pinHash * 4321) % 10000).padStart(4, '4');
 
   return {
     pinCode: generatedPin,
-    keyboxCode: generatedKeybox,
     validFrom: `${checkInDate}T16:00:00`,
     validTo: `${checkOutDate}T10:00:00`,
-    lockName: 'Serrure Principale Entrée Chalet & Boîte à clés Igloohome',
+    lockName: 'Boîte à clés extérieure Igloohome',
     status: 'active',
   };
 }

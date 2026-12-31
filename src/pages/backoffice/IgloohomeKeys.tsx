@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Key, Copy, Check, Lock } from 'lucide-react';
+import { Key, Copy, Check } from 'lucide-react';
 import { fetchAllReservations, Beds24Reservation } from '@/lib/beds24';
 
 import { BackofficeHeader } from '@/components/backoffice/BackofficeHeader';
@@ -51,7 +50,7 @@ export default function BackofficeIgloohomeKeys() {
 
                 <div className="bg-indigo-50/60 p-4 rounded-xl border border-indigo-100 space-y-2">
                   <div className="flex justify-between items-center text-xs text-slate-600 font-medium">
-                    <span>Digicode Serrure Principale (Igloohome)</span>
+                    <span>Boîte à clés extérieure (Igloohome)</span>
                     <span className="text-[10px] text-indigo-700 font-bold bg-white px-2 py-0.5 rounded-full border border-indigo-200">OTP Algorithmique</span>
                   </div>
                   <div className="flex items-center justify-between">
@@ -70,18 +69,6 @@ export default function BackofficeIgloohomeKeys() {
                         <span className="flex items-center"><Copy className="w-3.5 h-3.5 mr-1" /> Copier PIN</span>
                       )}
                     </Button>
-                  </div>
-                </div>
-
-                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/80 space-y-2">
-                  <div className="flex justify-between items-center text-xs text-slate-600 font-medium">
-                    <span>Boîte à clés mécanique de secours</span>
-                    <span className="text-[10px] text-slate-500 font-medium">Accès Physique</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xl font-bold text-slate-800">
-                      {res.igloohomeKeyboxCode || '3940'}
-                    </span>
                   </div>
                 </div>
               </CardContent>

@@ -175,10 +175,10 @@ export default function BackofficeDashboard() {
             <Card className="h-full bg-white border-slate-200/80 shadow-sm rounded-2xl cursor-pointer transition-all duration-200 group-hover:shadow-md group-hover:-translate-y-0.5 group-hover:border-sky-300">
               <CardContent className="p-5 flex items-center justify-between gap-2">
                 <div>
-                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Codes Igloohome</p>
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Boîte à clés Igloohome</p>
                   <p className="text-3xl font-extrabold text-sky-600 mt-1">{reservations.length}</p>
                   <p className="text-[11px] text-sky-700 font-semibold mt-1 inline-flex items-center gap-0.5">
-                    <span>Générés & Synchro</span>
+                    <span>Codes OTP extérieurs</span>
                     <ChevronRight className="w-3 h-3 opacity-60 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100" />
                   </p>
                 </div>
@@ -217,7 +217,7 @@ export default function BackofficeDashboard() {
                     <th className="py-3 px-4">Contrat</th>
                     <th className="py-3 px-4">Identité</th>
                     <th className="py-3 px-4">Caution Swikly</th>
-                    <th className="py-3 px-4">Code Igloohome</th>
+                    <th className="py-3 px-4">Boîte à clés (OTP)</th>
                     <th className="py-3 px-4 text-right">Action</th>
                   </tr>
                 </thead>

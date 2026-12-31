@@ -90,7 +90,7 @@ export function BackofficeHeader({ activeTab, rightElement }: BackofficeHeaderPr
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 text-xs font-medium rounded-xl'
               }
             >
-              Serrures Igloohome
+              Boîte à clés Igloohome
             </Button>
           </Link>
           <Link to="/backoffice/crm">

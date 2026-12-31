@@ -102,7 +102,7 @@ export const DepositSecurity: React.FC<DepositSecurityProps> = ({
         <div className="flex items-start gap-2 text-xs text-amber-950 bg-amber-50/70 p-3 rounded-xl border border-amber-300/60">
           <AlertCircle className="w-4 h-4 text-[#9B6B43] flex-shrink-0 mt-0.5" />
           <p className="font-medium">
-            L'enregistrement de l'empreinte bancaire déverrouille immédiatement vos codes d'accès à la serrure Igloohome.
+            L'enregistrement de l'empreinte bancaire déverrouille immédiatement votre code d'accès à la boîte à clés extérieure Igloohome.
           </p>
         </div>
       </CardContent>
