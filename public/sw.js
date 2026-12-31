@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cosynest-guest-app-v7';
+const CACHE_NAME = 'cosynest-guest-app-v8';
 const ASSETS_TO_CACHE = [
   '/',
   '/manifest.json',
@@ -35,6 +35,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (!event.request.url.startsWith('http')) return;
+  if (event.request.method !== 'GET' || event.request.url.includes('/api/')) return;
 
   // Network-First strategy for html, js, css, and navigation
   event.respondWith(

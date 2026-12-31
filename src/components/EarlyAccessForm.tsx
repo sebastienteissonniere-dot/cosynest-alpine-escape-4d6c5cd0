@@ -11,40 +11,51 @@ interface EarlyAccessFormProps {
 }
 
 export const EarlyAccessForm = ({ variant = "card", className = "" }: EarlyAccessFormProps) => {
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<"idle" | "submitting" | "success" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState("");
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!email || !email.includes("@")) return;
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !trimmedEmail.includes("@")) return;
 
     setStatus("submitting");
     setErrorMessage("");
 
     try {
-      // 1. Try sending email via FormSubmit AJAX service to contact@chaletcosynest.fr
-      const response = await fetch("https://formsubmit.co/ajax/contact@chaletcosynest.fr", {
+      // 1. Send email notification & register prospect via Infomaniak PHP backend (/api/crm.php)
+      const response = await fetch("/api/crm.php", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "Accept": "application/json"
         },
         body: JSON.stringify({
-          _subject: `[CosyNest 2027] Demande d'alerte réservation début 2027: ${email}`,
-          _template: "table",
-          _captcha: "false",
-          email: email,
-          message: `Nouveau prospect inscrit sur le site chaletcosynest.fr !\n\nAdresse email: ${email}\nSouhaite être prévenu(e) dès l'ouverture des réservations pour début 2027.`,
-          date_inscription: new Date().toLocaleString("fr-FR", { timeZone: "Europe/Paris" })
+          action: "early_access_signup",
+          email: trimmedEmail,
+          language: language
         })
       });
+
+      const contentType = response.headers.get("content-type") || "";
+      if (!response.ok || !contentType.includes("application/json")) {
+        const resText = await response.text();
+        console.error("Early access API unexpected response:", response.status, resText);
+        throw new Error(`HTTP ${response.status}`);
+      }
+
+      const data = await response.json();
+      if (data.status !== "success" || !data.emailSent) {
+        console.error("Early access API email error:", data);
+        throw new Error(data.error || "Email delivery failed");
+      }
 
       // 2. Also record in Supabase asynchronously if possible
       try {
         await supabase.from("reservations" as any).insert({
-          guest_email: email,
+          guest_email: trimmedEmail,
           guest_name: "Prospect Réservation 2027",
           source: "EarlyAccess2027_Website",
           status: "lead_2027",
@@ -65,10 +76,10 @@ export const EarlyAccessForm = ({ variant = "card", className = "" }: EarlyAcces
         zohoData.append("xmIwtLD", "3decc00e618e9edf90d5b0ea8ce3f060a0a1ac2ee61672e58b9d4f37c7c04f6b6a0fcb8c68bc77f8e1288b000bc43eca");
         zohoData.append("actionType", "TGVhZHM=");
         zohoData.append("returnURL", "https://chaletcosynest.fr/");
-        zohoData.append("Email", email);
+        zohoData.append("Email", trimmedEmail);
 
         // Derive name from email for Zoho CRM mandatory Last Name field
-        const emailPrefix = email.split("@")[0] || "Prospect";
+        const emailPrefix = trimmedEmail.split("@")[0] || "Prospect";
         zohoData.append("Last Name", emailPrefix);
 
         // Associate with Zoho CRM Campaign & Lead Source (all standard Zoho field variations)
@@ -92,16 +103,8 @@ export const EarlyAccessForm = ({ variant = "card", className = "" }: EarlyAcces
         console.warn("Zoho CRM creation error:", zErr);
       }
 
-      if (response.ok || response.status === 200) {
-        setStatus("success");
-        setEmail("");
-      } else {
-        // Fallback: if formsubmit API responds with unexpected status, still mark success or offer mailto
-        const resText = await response.text();
-        console.log("FormSubmit response:", resText);
-        // FormSubmit AJAX sometimes returns success payload
-        setStatus("success");
-      }
+      setStatus("success");
+      setEmail("");
     } catch (error) {
       console.error("Error submitting early access email:", error);
       setStatus("error");

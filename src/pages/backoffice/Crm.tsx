@@ -117,61 +117,28 @@ export default function BackofficeCrm() {
     try {
       let sentSuccess = false;
 
-      // 1. Essai via l'API backend PHP Infomaniak /api/crm.php
-      try {
-        const response = await fetch('/api/crm.php', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'send_test_email',
-            testEmail: testEmailInput,
-            subject: newCampSubject || '🧪 Test de Réception E-mail — Chalet CosyNest',
-            promoCode: newCampPromo,
-            customBody: newCampBody,
-          }),
-        });
+      // 1. Envoi via l'API backend PHP Infomaniak /api/crm.php
+      const response = await fetch('/api/crm.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'send_test_email',
+          testEmail: testEmailInput,
+          subject: newCampSubject || '🧪 Test de Réception E-mail — Chalet CosyNest',
+          promoCode: newCampPromo,
+          customBody: newCampBody,
+        }),
+      });
 
-        if (response.ok) {
-          const contentType = response.headers.get('content-type');
-          if (contentType && contentType.includes('application/json')) {
-            const data = await response.json();
-            if (data.status === 'success' || data.sent) {
-              sentSuccess = true;
-            } else if (data.error) {
-              console.warn("Backend PHP a retourné une erreur d'envoi:", data.error);
-            }
-          }
-        }
-      } catch (backendErr) {
-        console.warn("Backend PHP non joignable (ex: mode dev local Vite), bascule vers le service mail d'appoint:", backendErr);
-      }
-
-      // 2. Fallback automatique via le service FormSubmit si l'API PHP n'a pas répondu en JSON ou n'a pas pu envoyer
-      if (!sentSuccess) {
-        try {
-          const fsResponse = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(testEmailInput)}`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-            body: JSON.stringify({
-              _subject: newCampSubject || '🧪 Test de Réception E-mail — Chalet CosyNest',
-              _template: 'table',
-              _captcha: 'false',
-              destinataire: testEmailInput,
-              expediteur: 'contact@chaletcosynest.fr',
-              code_promo: newCampPromo,
-              message: newCampBody || 'Test d\'envoi d\'e-mail depuis le CRM Chalet CosyNest.',
-              date: new Date().toLocaleString('fr-FR', { timeZone: 'Europe/Paris' }),
-            }),
-          });
-
-          if (fsResponse.ok) {
+      if (response.ok) {
+        const contentType = response.headers.get('content-type');
+        if (contentType && contentType.includes('application/json')) {
+          const data = await response.json();
+          if (data.status === 'success' || data.sent) {
             sentSuccess = true;
+          } else if (data.error) {
+            console.warn("Backend PHP a retourné une erreur d'envoi:", data.error);
           }
-        } catch (fsErr) {
-          console.error("Erreur fallback FormSubmit:", fsErr);
         }
       }
 

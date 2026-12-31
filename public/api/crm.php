@@ -60,13 +60,34 @@ function read_smtp_response($fp) {
     return $response;
 }
 
-function send_php_email($toEmail, $subject, $htmlBody, $senderEmail = "contact@chaletcosynest.fr", $senderName = "Chalet CosyNest") {
-    $headers  = "MIME-Version: 1.0\r\n";
+function sanitize_header_value($value) {
+    return trim(str_replace(["\r", "\n"], '', (string)$value));
+}
+
+function send_php_email($toEmail, $subject, $htmlBody, $senderEmail = "contact@chaletcosynest.fr", $senderName = "Chalet CosyNest", $replyTo = null) {
+    $toEmail = sanitize_header_value($toEmail);
+    $senderEmail = sanitize_header_value($senderEmail);
+    $senderName = sanitize_header_value($senderName);
+    $cleanSubject = sanitize_header_value($subject);
+    $replyToEmail = ($replyTo && filter_var($replyTo, FILTER_VALIDATE_EMAIL)) ? sanitize_header_value($replyTo) : $senderEmail;
+
+    $encodedSubject = '=?UTF-8?B?' . base64_encode($cleanSubject) . '?=';
+    $encodedSenderName = '=?UTF-8?B?' . base64_encode($senderName) . '?=';
+    $encodedBody = chunk_split(base64_encode($htmlBody));
+    $messageId = '<' . bin2hex(random_bytes(12)) . '@chaletcosynest.fr>';
+    $dateHeader = date('r');
+
+    $headers  = "Date: {$dateHeader}\r\n";
+    $headers .= "Message-ID: {$messageId}\r\n";
+    $headers .= "MIME-Version: 1.0\r\n";
     $headers .= "Content-Type: text/html; charset=UTF-8\r\n";
-    $headers .= "From: {$senderName} <{$senderEmail}>\r\n";
-    $headers .= "Reply-To: {$senderEmail}\r\n";
-    $headers .= "Return-Path: {$senderEmail}\r\n";
+    $headers .= "Content-Transfer-Encoding: base64\r\n";
+    $headers .= "From: {$encodedSenderName} <{$senderEmail}>\r\n";
+    $headers .= "Reply-To: <{$replyToEmail}>\r\n";
+    $headers .= "Return-Path: <{$senderEmail}>\r\n";
     $headers .= "X-Mailer: PHP/" . phpversion() . " (Infomaniak ChaletCosyNest)\r\n";
+
+    $lastSmtpError = "";
 
     // 1. Direct Socket SMTP to Infomaniak local MTA
     if (function_exists('fsockopen')) {
@@ -75,13 +96,17 @@ function send_php_email($toEmail, $subject, $htmlBody, $senderEmail = "contact@c
 
         foreach ($hosts as $host) {
             foreach ($ports as $port) {
-                $fp = @fsockopen($host, $port, $errno, $errstr, 1);
-                if (!$fp) continue;
+                $fp = @fsockopen($host, $port, $errno, $errstr, 2);
+                if (!$fp) {
+                    $lastSmtpError = "{$host}:{$port} connect failed: {$errstr}";
+                    continue;
+                }
 
-                stream_set_timeout($fp, 2);
+                stream_set_timeout($fp, 5);
 
                 $banner = read_smtp_response($fp);
                 if (substr($banner, 0, 3) !== '220') {
+                    $lastSmtpError = "{$host}:{$port} banner: " . trim($banner);
                     fclose($fp);
                     continue;
                 }
@@ -93,16 +118,18 @@ function send_php_email($toEmail, $subject, $htmlBody, $senderEmail = "contact@c
                     read_smtp_response($fp);
                 }
 
-                fputs($fp, "MAIL FROM: <{$senderEmail}>\r\n");
+                fputs($fp, "MAIL FROM:<{$senderEmail}>\r\n");
                 $mailResp = read_smtp_response($fp);
                 if (substr($mailResp, 0, 3) !== '250') {
+                    $lastSmtpError = "{$host}:{$port} MAIL FROM: " . trim($mailResp);
                     fclose($fp);
                     continue;
                 }
 
-                fputs($fp, "RCPT TO: <{$toEmail}>\r\n");
+                fputs($fp, "RCPT TO:<{$toEmail}>\r\n");
                 $rcptResp = read_smtp_response($fp);
                 if (substr($rcptResp, 0, 3) !== '250') {
+                    $lastSmtpError = "{$host}:{$port} RCPT TO: " . trim($rcptResp);
                     fclose($fp);
                     continue;
                 }
@@ -110,15 +137,16 @@ function send_php_email($toEmail, $subject, $htmlBody, $senderEmail = "contact@c
                 fputs($fp, "DATA\r\n");
                 $dataStartResp = read_smtp_response($fp);
                 if (substr($dataStartResp, 0, 3) !== '354') {
+                    $lastSmtpError = "{$host}:{$port} DATA: " . trim($dataStartResp);
                     fclose($fp);
                     continue;
                 }
 
                 fputs($fp, "To: <{$toEmail}>\r\n");
-                fputs($fp, "Subject: {$subject}\r\n");
+                fputs($fp, "Subject: {$encodedSubject}\r\n");
                 fputs($fp, $headers);
                 fputs($fp, "\r\n");
-                fputs($fp, $htmlBody);
+                fputs($fp, $encodedBody);
                 fputs($fp, "\r\n.\r\n");
 
                 $dataEndResp = read_smtp_response($fp);
@@ -129,19 +157,20 @@ function send_php_email($toEmail, $subject, $htmlBody, $senderEmail = "contact@c
                 if (substr($dataEndResp, 0, 3) === '250') {
                     return ["success" => true, "method" => "smtp_socket_{$host}:{$port}"];
                 }
+                $lastSmtpError = "{$host}:{$port} DATA end: " . trim($dataEndResp);
             }
         }
     }
 
     // 2. Fallback to native mail() function if available
     if (function_exists('mail')) {
-        $res = @mail($toEmail, $subject, $htmlBody, $headers, "-f{$senderEmail}");
+        $res = @mail($toEmail, $encodedSubject, $encodedBody, $headers, "-f{$senderEmail}");
         if ($res) return ["success" => true, "method" => "native_mail_envelope"];
-        $res2 = @mail($toEmail, $subject, $htmlBody, $headers);
+        $res2 = @mail($toEmail, $encodedSubject, $encodedBody, $headers);
         if ($res2) return ["success" => true, "method" => "native_mail"];
     }
 
-    return ["success" => false, "error" => "Aucune connexion SMTP n'a pu livrer le mail."];
+    return ["success" => false, "error" => "Aucune connexion SMTP n'a pu livrer le mail.", "smtp_detail" => $lastSmtpError];
 }
 
 $method = $_SERVER['REQUEST_METHOD'];
@@ -232,6 +261,168 @@ if ($method === 'GET') {
 if ($method === 'POST') {
     $body = json_decode(file_get_contents('php://input'), true);
     $action = $body['action'] ?? 'dispatch_campaign';
+
+    if ($action === 'early_access_signup') {
+        // Basic honeypot anti-spam check
+        if (!empty($body['website'])) {
+            echo json_encode([
+                "status" => "success",
+                "emailSent" => true,
+                "message" => "Inscription enregistrée."
+            ]);
+            exit();
+        }
+
+        $prospectEmail = trim((string)($body['email'] ?? ''));
+        $language = ($body['language'] ?? 'fr') === 'en' ? 'EN' : 'FR';
+
+        if (empty($prospectEmail) || !filter_var($prospectEmail, FILTER_VALIDATE_EMAIL)) {
+            http_response_code(400);
+            echo json_encode([
+                "status" => "error",
+                "emailSent" => false,
+                "error" => "Adresse e-mail invalide."
+            ]);
+            exit();
+        }
+
+        try {
+            $parisTz = new DateTimeZone('Europe/Paris');
+            $nowParis = new DateTime('now', $parisTz);
+            $dateFormatted = $nowParis->format('d/m/Y à H:i:s');
+            $dateSql = $nowParis->format('Y-m-d');
+        } catch (Exception $e) {
+            $dateFormatted = date('d/m/Y à H:i:s');
+            $dateSql = date('Y-m-d');
+        }
+
+        $recipientOwner = "contact@chaletcosynest.fr";
+        $senderEmail = "contact@chaletcosynest.fr";
+        $senderName = "Chalet CosyNest";
+        $subject = "[CosyNest 2027] Demande d'alerte réservation début 2027 : {$prospectEmail}";
+
+        $safeEmail = htmlspecialchars($prospectEmail, ENT_QUOTES, 'UTF-8');
+        $safeDate = htmlspecialchars($dateFormatted, ENT_QUOTES, 'UTF-8');
+        $mailtoReply = 'mailto:' . rawurlencode($prospectEmail) . '?subject=' . rawurlencode('Chalet CosyNest - Ouverture des réservations début 2027');
+
+        $htmlBody = "
+        <!DOCTYPE html>
+        <html lang='fr'>
+        <head>
+          <meta charset='UTF-8'>
+          <style>
+            body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background-color: #f8fafc; color: #1e293b; margin: 0; padding: 20px; }
+            .container { max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; padding: 32px; border: 1px solid #e2e8f0; }
+            .header { text-align: center; border-bottom: 1px solid #f1f5f9; padding-bottom: 20px; }
+            .title { font-size: 24px; font-weight: bold; color: #0f172a; margin: 0; }
+            .subtitle { color: #64748b; font-size: 14px; margin-top: 4px; }
+            .content { padding: 24px 0; font-size: 15px; line-height: 1.6; color: #334155; }
+            .info-table { width: 100%; border-collapse: collapse; margin: 20px 0; background: #f8fafc; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0; }
+            .info-table td { padding: 12px 16px; border-bottom: 1px solid #e2e8f0; font-size: 14px; }
+            .info-table tr:last-child td { border-bottom: none; }
+            .label { font-weight: 600; color: #475569; width: 40%; }
+            .value { color: #0f172a; font-weight: 500; }
+            .btn { display: inline-block; background-color: #d97706; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 10px; font-weight: bold; font-size: 14px; margin-top: 12px; }
+            .footer { border-top: 1px solid #f1f5f9; padding-top: 16px; text-align: center; font-size: 12px; color: #94a3b8; }
+          </style>
+        </head>
+        <body>
+          <div class='container'>
+            <div class='header'>
+              <h1 class='title'>Chalet CosyNest</h1>
+              <p class='subtitle'>Hautes-Alpes • Vars 2000 — Alerte Ouverture 2027</p>
+            </div>
+            <div class='content'>
+              <p>Nouveau prospect inscrit sur <strong>chaletcosynest.fr</strong> !</p>
+              <p>Cette personne souhaite être prévenue en avant-première dès l'ouverture des réservations pour début 2027.</p>
+              <table class='info-table'>
+                <tr>
+                  <td class='label'>Adresse e-mail</td>
+                  <td class='value'><a href='mailto:{$safeEmail}' style='color:#0f172a;'>{$safeEmail}</a></td>
+                </tr>
+                <tr>
+                  <td class='label'>Date d'inscription</td>
+                  <td class='value'>{$safeDate} (heure de Paris)</td>
+                </tr>
+                <tr>
+                  <td class='label'>Langue du site</td>
+                  <td class='value'>{$language}</td>
+                </tr>
+                <tr>
+                  <td class='label'>Source</td>
+                  <td class='value'>Formulaire d'alerte ouverture début 2027</td>
+                </tr>
+              </table>
+              <p style='text-align: center;'>
+                <a href='{$mailtoReply}' class='btn'>Répondre au prospect</a>
+              </p>
+            </div>
+            <div class='footer'>
+              <p>Notification automatique envoyée depuis chaletcosynest.fr</p>
+            </div>
+          </div>
+        </body>
+        </html>
+        ";
+
+        // 1. Save prospect into CRM database (best effort, never blocks email)
+        $prospectSaved = false;
+        try {
+            $prospectId = 'early-' . substr(md5(strtolower($prospectEmail)), 0, 12);
+            $emailPrefix = explode('@', $prospectEmail)[0] ?: 'Prospect 2027';
+            $notes = "Inscription alerte ouverture réservations début 2027 ({$dateFormatted}, langue: {$language})";
+
+            $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+            if ($driver === 'sqlite') {
+                $sql = "INSERT OR REPLACE INTO prospects (id, name, email, phone, source, status_tag, notes, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+            } else {
+                $sql = "INSERT INTO prospects (id, name, email, phone, source, status_tag, notes, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        ON DUPLICATE KEY UPDATE
+                        notes = VALUES(notes), source = VALUES(source)";
+            }
+
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute([
+                $prospectId,
+                $emailPrefix,
+                $prospectEmail,
+                'N/A',
+                'Alerte 2027 (Site Web)',
+                'Nouveau Prospect',
+                $notes,
+                $dateSql
+            ]);
+            $prospectSaved = true;
+        } catch (Exception $e) {
+            // Do not fail email sending if DB insert fails
+        }
+
+        // 2. Send notification email via Infomaniak local SMTP
+        $mailResult = send_php_email($recipientOwner, $subject, $htmlBody, $senderEmail, $senderName, $prospectEmail);
+
+        if (!$mailResult['success']) {
+            http_response_code(502);
+            echo json_encode([
+                "status" => "error",
+                "emailSent" => false,
+                "prospectSaved" => $prospectSaved,
+                "error" => $mailResult['error'] ?? "Impossible d'envoyer l'e-mail de notification.",
+                "details" => $mailResult
+            ]);
+            exit();
+        }
+
+        echo json_encode([
+            "status" => "success",
+            "emailSent" => true,
+            "prospectSaved" => $prospectSaved,
+            "method" => $mailResult['method'] ?? 'smtp',
+            "message" => "Inscription enregistrée et notification envoyée à {$recipientOwner}."
+        ]);
+        exit();
+    }
 
     if ($action === 'save_prospect') {
         $prospect = $body['prospect'] ?? null;
