@@ -5,6 +5,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import { FileText, CheckCircle2, ShieldCheck, Download, Edit3, Trash2 } from 'lucide-react';
 import { Beds24Reservation } from '@/lib/beds24';
+import { getContractTemplate, openPrintableContract } from '@/lib/contracts';
 
 interface ContractSignerProps {
   reservation: Beds24Reservation;
@@ -18,6 +19,7 @@ export const ContractSigner: React.FC<ContractSignerProps> = ({ reservation, onS
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [signed, setSigned] = useState(reservation.contractSigned);
   const [signedTimestamp, setSignedTimestamp] = useState<string | null>(reservation.contractSignedAt || null);
+  const template = getContractTemplate();
 
   const startDrawing = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -96,7 +98,12 @@ export const ContractSigner: React.FC<ContractSignerProps> = ({ reservation, onS
             <p><span className="font-bold text-emerald-900">Montant total :</span> {reservation.totalAmount} €</p>
             <p><span className="font-bold text-emerald-900">Statut eIDAS :</span> Valide & Conforme</p>
           </div>
-          <Button variant="outline" size="sm" className="w-full border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-100 font-semibold rounded-xl text-xs">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => openPrintableContract({ ...reservation, contractSigned: true, contractSignedAt: signedTimestamp || reservation.contractSignedAt }, template)}
+            className="w-full border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-100 font-semibold rounded-xl text-xs"
+          >
             <Download className="w-4 h-4 mr-2 text-emerald-600" /> Télécharger mon contrat PDF
           </Button>
         </CardContent>
@@ -121,22 +128,16 @@ export const ContractSigner: React.FC<ContractSignerProps> = ({ reservation, onS
       <CardContent className="space-y-4 pt-4">
         {/* Termes du contrat */}
         <div className="bg-amber-50/50 p-3.5 rounded-xl border border-amber-900/10 text-xs text-amber-900/80 max-h-48 overflow-y-auto space-y-2 leading-relaxed">
-          <p className="font-bold text-[#9B6B43] font-serif">CONTRAT DE LOCATION DE VACANCES - CHALET COSYNEST</p>
+          <p className="font-bold text-[#9B6B43] font-serif">CONTRAT DE LOCATION DE VACANCES - {template.propertyName.toUpperCase()}</p>
           <p>
-            Entre le propriétaire du Chalet CosyNest et le locataire principal <strong>{reservation.guestName}</strong> ({reservation.guestEmail}), pour le séjour du <strong>{reservation.checkIn}</strong> au <strong>{reservation.checkOut}</strong> ({reservation.numberOfGuests} personnes).
+            Entre <strong>{template.landlordName}</strong> ({template.propertyAddress}) et le locataire principal <strong>{reservation.guestName}</strong> ({reservation.guestEmail}), pour le séjour du <strong>{reservation.checkIn}</strong> ({template.checkInTime}) au <strong>{reservation.checkOut}</strong> ({template.checkOutTime}) ({reservation.numberOfGuests} personnes).
           </p>
-          <p className="font-bold text-amber-950">1. Usage du bien :</p>
-          <p>
-            Le logement est destiné exclusivement à l'usage de villégiature privée. Les fêtes et événements non autorisés sont strictly interdits.
-          </p>
-          <p className="font-bold text-amber-950">2. Sauna & Salle Fitness :</p>
-          <p>
-            L'utilisation de l'espace bien-être se fait sous la responsabilité des occupants. Les enfants doivent être sous la surveillance constante d'un adulte.
-          </p>
-          <p className="font-bold text-amber-950">3. Règlement intérieur :</p>
-          <p>
-            Chalet non-fumeur. Les animaux ne sont admis qu'après accord préalable. Le calme doit être respecté après 22h00.
-          </p>
+          {template.clauses.map((clause) => (
+            <React.Fragment key={clause.id}>
+              <p className="font-bold text-amber-950">{clause.title} :</p>
+              <p>{clause.body}</p>
+            </React.Fragment>
+          ))}
         </div>
 
         {/* Case à cocher d'acceptation */}

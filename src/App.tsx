@@ -29,6 +29,7 @@ import GuestPortal from "./pages/GuestPortal";
 import BackofficeLogin from "./pages/backoffice/Login";
 import BackofficeDashboard from "./pages/backoffice/Dashboard";
 import BackofficeReservations from "./pages/backoffice/Reservations";
+import BackofficeContracts from "./pages/backoffice/Contracts";
 import BackofficeInventories from "./pages/backoffice/Inventories";
 import BackofficeIgloohomeKeys from "./pages/backoffice/IgloohomeKeys";
 import BackofficeCrm from "./pages/backoffice/Crm";
@@ -87,6 +88,14 @@ const App = () => (
                 element={
                   <ProtectedRoute>
                     <BackofficeReservations />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/backoffice/contracts"
+                element={
+                  <ProtectedRoute>
+                    <BackofficeContracts />
                   </ProtectedRoute>
                 }
               />

@@ -161,8 +161,8 @@ export async function updateReservationState(
   MOCK_RESERVATIONS[bookingId] = updated;
 
   // Persist in Infomaniak DB & Supabase
-  saveInfomaniakReservation({ ...updates, bookingId });
-  saveSupabaseReservation({ ...updates, bookingId });
+  await saveInfomaniakReservation({ ...updated, bookingId, skipWelcomeEmail: true } as any);
+  await saveSupabaseReservation({ ...updates, bookingId });
 
   return updated;
 }

@@ -124,7 +124,7 @@ export default function BackofficeDashboard() {
           </Link>
 
           <Link
-            to="/backoffice/reservations?filter=signed_contracts"
+            to="/backoffice/contracts?filter=signed"
             className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             aria-label="Voir le détail des contrats signés"
           >

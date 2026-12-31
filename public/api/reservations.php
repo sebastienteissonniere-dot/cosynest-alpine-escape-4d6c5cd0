@@ -48,45 +48,73 @@ if ($method === 'POST' || $method === 'PUT') {
     $status = $body['status'] ?? 'confirmed';
     $requiresContract = isset($body['requiresContract']) ? ($body['requiresContract'] ? 1 : 0) : 1;
     $contractSigned = isset($body['contractSigned']) ? ($body['contractSigned'] ? 1 : 0) : 0;
+    $contractSignedAt = $body['contractSignedAt'] ?? null;
     $identityVerified = isset($body['identityVerified']) ? ($body['identityVerified'] ? 1 : 0) : 0;
     $depositStatus = $body['depositStatus'] ?? 'pending';
     $depositAmount = $body['depositAmount'] ?? 1500.00;
     $igloohomePinCode = $body['igloohomePinCode'] ?? null;
     $notes = $body['notes'] ?? null;
+    $skipWelcomeEmail = !empty($body['skipWelcomeEmail']);
 
-    $sql = "INSERT INTO reservations 
-        (booking_id, guest_name, guest_email, guest_phone, check_in, check_out, number_of_guests, total_amount, source, status, requires_contract, contract_signed, identity_verified, deposit_status, deposit_amount, igloohome_pin_code, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE 
-        guest_name=VALUES(guest_name),
-        guest_email=VALUES(guest_email),
-        guest_phone=VALUES(guest_phone),
-        check_in=VALUES(check_in),
-        check_out=VALUES(check_out),
-        number_of_guests=VALUES(number_of_guests),
-        total_amount=VALUES(total_amount),
-        source=VALUES(source),
-        status=VALUES(status),
-        requires_contract=VALUES(requires_contract),
-        contract_signed=VALUES(contract_signed),
-        identity_verified=VALUES(identity_verified),
-        deposit_status=VALUES(deposit_status),
-        deposit_amount=VALUES(deposit_amount),
-        igloohome_pin_code=VALUES(igloohome_pin_code),
-        notes=VALUES(notes)";
+    $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+    if ($driver === 'sqlite') {
+        $sql = "INSERT INTO reservations
+            (booking_id, guest_name, guest_email, guest_phone, check_in, check_out, number_of_guests, total_amount, source, status, requires_contract, contract_signed, contract_signed_at, identity_verified, deposit_status, deposit_amount, igloohome_pin_code, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(booking_id) DO UPDATE SET
+            guest_name=excluded.guest_name,
+            guest_email=excluded.guest_email,
+            guest_phone=excluded.guest_phone,
+            check_in=excluded.check_in,
+            check_out=excluded.check_out,
+            number_of_guests=excluded.number_of_guests,
+            total_amount=excluded.total_amount,
+            source=excluded.source,
+            status=excluded.status,
+            requires_contract=excluded.requires_contract,
+            contract_signed=excluded.contract_signed,
+            contract_signed_at=excluded.contract_signed_at,
+            identity_verified=excluded.identity_verified,
+            deposit_status=excluded.deposit_status,
+            deposit_amount=excluded.deposit_amount,
+            igloohome_pin_code=excluded.igloohome_pin_code,
+            notes=excluded.notes";
+    } else {
+        $sql = "INSERT INTO reservations 
+            (booking_id, guest_name, guest_email, guest_phone, check_in, check_out, number_of_guests, total_amount, source, status, requires_contract, contract_signed, contract_signed_at, identity_verified, deposit_status, deposit_amount, igloohome_pin_code, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE 
+            guest_name=VALUES(guest_name),
+            guest_email=VALUES(guest_email),
+            guest_phone=VALUES(guest_phone),
+            check_in=VALUES(check_in),
+            check_out=VALUES(check_out),
+            number_of_guests=VALUES(number_of_guests),
+            total_amount=VALUES(total_amount),
+            source=VALUES(source),
+            status=VALUES(status),
+            requires_contract=VALUES(requires_contract),
+            contract_signed=VALUES(contract_signed),
+            contract_signed_at=VALUES(contract_signed_at),
+            identity_verified=VALUES(identity_verified),
+            deposit_status=VALUES(deposit_status),
+            deposit_amount=VALUES(deposit_amount),
+            igloohome_pin_code=VALUES(igloohome_pin_code),
+            notes=VALUES(notes)";
+    }
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute([
         $bookingId, $guestName, $guestEmail, $guestPhone, $checkIn, $checkOut, $numberOfGuests, $totalAmount,
-        $source, $status, $requiresContract, $contractSigned, $identityVerified, $depositStatus, $depositAmount, $igloohomePinCode, $notes
+        $source, $status, $requiresContract, $contractSigned, $contractSignedAt, $identityVerified, $depositStatus, $depositAmount, $igloohomePinCode, $notes
     ]);
 
-    // Send automated email to guest if email provided
-    if (!empty($guestEmail)) {
+    // Send automated email to guest if email provided and not skipped
+    if (!empty($guestEmail) && !$skipWelcomeEmail) {
         sendWelcomeEmail($guestEmail, $guestName, $bookingId, $checkIn, $checkOut, $source);
     }
 
-    echo json_encode(["success" => true, "bookingId" => $bookingId, "emailSent" => !empty($guestEmail)]);
+    echo json_encode(["success" => true, "bookingId" => $bookingId, "emailSent" => (!empty($guestEmail) && !$skipWelcomeEmail)]);
     exit();
 }
 

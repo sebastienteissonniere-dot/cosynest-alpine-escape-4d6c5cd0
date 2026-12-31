@@ -5,7 +5,7 @@ import { ExternalLink, LogOut } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 
 interface BackofficeHeaderProps {
-  activeTab: 'dashboard' | 'reservations' | 'keys' | 'crm';
+  activeTab: 'dashboard' | 'reservations' | 'contracts' | 'keys' | 'crm';
   rightElement?: React.ReactNode;
 }
 
@@ -78,6 +78,19 @@ export function BackofficeHeader({ activeTab, rightElement }: BackofficeHeaderPr
               }
             >
               Réservations
+            </Button>
+          </Link>
+          <Link to="/backoffice/contracts">
+            <Button
+              size="sm"
+              variant={activeTab === 'contracts' ? 'default' : 'ghost'}
+              className={
+                activeTab === 'contracts'
+                  ? 'bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 text-xs font-medium rounded-xl'
+              }
+            >
+              Contrats
             </Button>
           </Link>
           <Link to="/backoffice/igloohome-keys">

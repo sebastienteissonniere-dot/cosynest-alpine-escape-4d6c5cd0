@@ -424,6 +424,81 @@ if ($method === 'POST') {
         exit();
     }
 
+    if ($action === 'send_contract_reminder') {
+        $guestEmail = trim((string)($body['email'] ?? ''));
+        $guestName = trim((string)($body['guestName'] ?? 'Voyageur'));
+        $bookingId = trim((string)($body['bookingId'] ?? ''));
+        $checkIn = trim((string)($body['checkIn'] ?? ''));
+        $checkOut = trim((string)($body['checkOut'] ?? ''));
+
+        if (empty($guestEmail) || !filter_var($guestEmail, FILTER_VALIDATE_EMAIL) || empty($bookingId)) {
+            http_response_code(400);
+            echo json_encode(["status" => "error", "sent" => false, "error" => "Adresse e-mail ou référence de réservation invalide."]);
+            exit();
+        }
+
+        $safeName = htmlspecialchars($guestName, ENT_QUOTES, 'UTF-8');
+        $safeBookingId = htmlspecialchars($bookingId, ENT_QUOTES, 'UTF-8');
+        $safeCheckIn = htmlspecialchars($checkIn, ENT_QUOTES, 'UTF-8');
+        $safeCheckOut = htmlspecialchars($checkOut, ENT_QUOTES, 'UTF-8');
+        $signUrl = 'https://chaletcosynest.fr/guest/' . rawurlencode($bookingId);
+
+        $subject = "Chalet CosyNest — Signature de votre contrat de location (Réf. {$bookingId})";
+        $htmlBody = "
+        <!DOCTYPE html>
+        <html lang='fr'>
+        <head>
+          <meta charset='UTF-8'>
+          <style>
+            body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background-color: #f8fafc; color: #1e293b; margin: 0; padding: 20px; }
+            .container { max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; padding: 32px; border: 1px solid #e2e8f0; }
+            .header { text-align: center; border-bottom: 1px solid #f1f5f9; padding-bottom: 20px; }
+            .title { font-size: 24px; font-weight: bold; color: #0f172a; margin: 0; }
+            .subtitle { color: #64748b; font-size: 14px; margin-top: 4px; }
+            .content { padding: 24px 0; font-size: 15px; line-height: 1.6; color: #334155; }
+            .summary { background-color: #fefce8; border: 1px solid #fde68a; border-radius: 12px; padding: 16px; margin: 20px 0; font-size: 14px; }
+            .btn { display: inline-block; background-color: #9B6B43; color: #ffffff; padding: 14px 28px; text-decoration: none; border-radius: 12px; font-weight: bold; font-size: 14px; margin-top: 12px; }
+            .footer { border-top: 1px solid #f1f5f9; padding-top: 20px; text-align: center; font-size: 12px; color: #94a3b8; }
+          </style>
+        </head>
+        <body>
+          <div class='container'>
+            <div class='header'>
+              <h1 class='title'>Chalet CosyNest</h1>
+              <p class='subtitle'>Hautes-Alpes • Vars 2000</p>
+            </div>
+            <div class='content'>
+              <p>Bonjour <strong>{$safeName}</strong>,</p>
+              <p>Afin de finaliser votre séjour au <strong>Chalet CosyNest</strong> et débloquer automatiquement le code d'accès de votre boîte à clés extérieure Igloohome, nous vous invitons à signer électroniquement votre contrat de location.</p>
+              <div class='summary'>
+                <strong>Référence :</strong> {$safeBookingId}<br>
+                <strong>Séjour :</strong> du {$safeCheckIn} au {$safeCheckOut}
+              </div>
+              <p style='text-align: center;'>
+                <a href='{$signUrl}' class='btn'>Signer mon contrat en ligne</a>
+              </p>
+            </div>
+            <div class='footer'>
+              <p>Chalet CosyNest — Vars 2000<br>Contact : <a href='mailto:contact@chaletcosynest.fr' style='color:#9B6B43;'>contact@chaletcosynest.fr</a></p>
+            </div>
+          </div>
+        </body>
+        </html>
+        ";
+
+        $mailResult = send_php_email($guestEmail, $subject, $htmlBody, "contact@chaletcosynest.fr", "Chalet CosyNest");
+
+        echo json_encode([
+            "status" => $mailResult['success'] ? "success" : "error",
+            "sent" => $mailResult['success'],
+            "message" => $mailResult['success']
+                ? "Relance de signature envoyée à {$guestEmail}."
+                : ($mailResult['error'] ?? "Échec de l'envoi de la relance."),
+            "details" => $mailResult
+        ]);
+        exit();
+    }
+
     if ($action === 'save_prospect') {
         $prospect = $body['prospect'] ?? null;
         if (!$prospect || empty($prospect['id']) || empty($prospect['email'])) {
