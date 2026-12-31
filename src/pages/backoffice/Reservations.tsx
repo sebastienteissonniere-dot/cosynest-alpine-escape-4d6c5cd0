@@ -32,6 +32,23 @@ const formatEur = (amount: number) =>
     maximumFractionDigits: 0,
   }).format(amount);
 
+const getNightsCount = (checkIn?: string, checkOut?: string): number => {
+  if (!checkIn || !checkOut) return 0;
+  const start = new Date(`${checkIn}T00:00:00Z`).getTime();
+  const end = new Date(`${checkOut}T00:00:00Z`).getTime();
+  if (Number.isNaN(start) || Number.isNaN(end)) return 0;
+  const diff = Math.round((end - start) / (1000 * 60 * 60 * 24));
+  return diff > 0 ? diff : 0;
+};
+
+const computeRevenueStats = (list: Beds24Reservation[]) => {
+  const valid = list.filter((r) => r.status !== 'cancelled');
+  const revenue = valid.reduce((sum, r) => sum + (r.totalAmount || 0), 0);
+  const nights = valid.reduce((sum, r) => sum + getNightsCount(r.checkIn, r.checkOut), 0);
+  const avgPerNight = nights > 0 ? Math.round(revenue / nights) : 0;
+  return { revenue, nights, avgPerNight };
+};
+
 export default function BackofficeReservations() {
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -76,9 +93,13 @@ export default function BackofficeReservations() {
   const revenueYearDirect = revenueYearAll.filter((r) => r.source === 'Direct');
   const revenueYearOta = revenueYearAll.filter((r) => r.source !== 'Direct');
 
-  const totalRevenueYear = revenueYearAll.reduce((sum, r) => sum + (r.totalAmount || 0), 0);
-  const directRevenueYear = revenueYearDirect.reduce((sum, r) => sum + (r.totalAmount || 0), 0);
-  const otaRevenueYear = revenueYearOta.reduce((sum, r) => sum + (r.totalAmount || 0), 0);
+  const statsAllYear = computeRevenueStats(revenueYearAll);
+  const statsDirectYear = computeRevenueStats(revenueYearDirect);
+  const statsOtaYear = computeRevenueStats(revenueYearOta);
+
+  const totalRevenueYear = statsAllYear.revenue;
+  const directRevenueYear = statsDirectYear.revenue;
+  const otaRevenueYear = statsOtaYear.revenue;
 
   const directSharePct = totalRevenueYear > 0 ? Math.round((directRevenueYear / totalRevenueYear) * 100) : 0;
   const otaSharePct = totalRevenueYear > 0 ? Math.round((otaRevenueYear / totalRevenueYear) * 100) : 0;
@@ -100,9 +121,8 @@ export default function BackofficeReservations() {
     return true;
   });
 
-  const filteredRevenue = filtered
-    .filter((r) => r.status !== 'cancelled')
-    .reduce((sum, r) => sum + (r.totalAmount || 0), 0);
+  const filteredStats = computeRevenueStats(filtered);
+  const filteredRevenue = filteredStats.revenue;
 
   const copyGuestLink = (bookingId: string) => {
     const url = `${window.location.origin}/guest/${bookingId}`;
@@ -141,7 +161,13 @@ export default function BackofficeReservations() {
                     {isConcierge ? '•••• €' : formatEur(totalRevenueYear)}
                   </p>
                   <p className="text-[11px] text-emerald-700 font-semibold mt-1">
-                    {revenueYearAll.length} séjour(s) confirmé(s)
+                    {revenueYearAll.length} séjour(s) • {statsAllYear.nights} nuit(s)
+                  </p>
+                  <p className="text-[11px] text-slate-600 font-medium mt-0.5">
+                    Prix moyen :{' '}
+                    <strong className="text-emerald-700">
+                      {isConcierge ? '••• €' : formatEur(statsAllYear.avgPerNight)} / nuit
+                    </strong>
                   </p>
                 </div>
                 <div className="p-3 bg-emerald-50 text-emerald-600 rounded-2xl border border-emerald-100">
@@ -172,6 +198,13 @@ export default function BackofficeReservations() {
                   <p className="text-[11px] text-indigo-700 font-semibold mt-1">
                     {revenueYearDirect.length} séjour(s) • {directSharePct}% du CA
                   </p>
+                  <p className="text-[11px] text-slate-600 font-medium mt-0.5">
+                    Prix moyen :{' '}
+                    <strong className="text-indigo-700">
+                      {isConcierge ? '••• €' : formatEur(statsDirectYear.avgPerNight)} / nuit
+                    </strong>{' '}
+                    ({statsDirectYear.nights} nuits)
+                  </p>
                 </div>
                 <div className="p-3 bg-indigo-50 text-indigo-600 rounded-2xl border border-indigo-100">
                   <Building2 className="w-6 h-6" />
@@ -200,6 +233,13 @@ export default function BackofficeReservations() {
                   </p>
                   <p className="text-[11px] text-amber-700 font-semibold mt-1">
                     {revenueYearOta.length} séjour(s) • {otaSharePct}% du CA (Airbnb / Booking)
+                  </p>
+                  <p className="text-[11px] text-slate-600 font-medium mt-0.5">
+                    Prix moyen :{' '}
+                    <strong className="text-amber-700">
+                      {isConcierge ? '••• €' : formatEur(statsOtaYear.avgPerNight)} / nuit
+                    </strong>{' '}
+                    ({statsOtaYear.nights} nuits)
                   </p>
                 </div>
                 <div className="p-3 bg-amber-50 text-amber-600 rounded-2xl border border-amber-100">
@@ -272,7 +312,17 @@ export default function BackofficeReservations() {
             {scopeFilter === 'signed_contracts' ? ' • Contrats signés' : ''}
           </span>
           <span className="font-bold text-slate-900">
-            Total sélection : <span className="text-emerald-700">{isConcierge ? '•••• €' : formatEur(filteredRevenue)}</span>
+            Total sélection :{' '}
+            <span className="text-emerald-700">{isConcierge ? '•••• €' : formatEur(filteredRevenue)}</span>
+            {filteredStats.nights > 0 && (
+              <span className="text-slate-500 font-medium ml-2">
+                • Moy.{' '}
+                <strong className="text-slate-800">
+                  {isConcierge ? '••• €' : formatEur(filteredStats.avgPerNight)} / nuit
+                </strong>{' '}
+                ({filteredStats.nights} nuits)
+              </span>
+            )}
           </span>
         </div>
 
@@ -329,7 +379,23 @@ export default function BackofficeReservations() {
                       Réf. : <span className="font-mono text-indigo-600 font-bold">{res.bookingId}</span> | {res.guestEmail} | {res.guestPhone}
                     </p>
                     <p className="text-xs text-slate-700 font-medium">
-                      Période du séjour : <strong className="text-slate-900">{res.checkIn}</strong> au <strong className="text-slate-900">{res.checkOut}</strong> ({res.numberOfGuests} personnes{!isConcierge ? ` - ${formatEur(res.totalAmount || 0)}` : ''})
+                      {(() => {
+                        const nights = getNightsCount(res.checkIn, res.checkOut);
+                        const perNight = nights > 0 ? Math.round((res.totalAmount || 0) / nights) : 0;
+                        return (
+                          <>
+                            Période du séjour : <strong className="text-slate-900">{res.checkIn}</strong> au{' '}
+                            <strong className="text-slate-900">{res.checkOut}</strong>
+                            {nights > 0 ? ` (${nights} nuits` : ' ('}
+                            {nights > 0 ? ', ' : ''}
+                            {res.numberOfGuests} personnes
+                            {!isConcierge
+                              ? ` - ${formatEur(res.totalAmount || 0)}${nights > 0 ? ` soit ${formatEur(perNight)}/nuit` : ''}`
+                              : ''}
+                            )
+                          </>
+                        );
+                      })()}
                     </p>
                   </div>
 

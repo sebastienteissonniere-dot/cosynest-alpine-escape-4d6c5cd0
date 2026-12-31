@@ -52,20 +52,42 @@ export default function BackofficeDashboard() {
   const signedContracts = directBookings.filter((r) => r.contractSigned);
   const authorizedDeposits = reservations.filter((r) => r.depositStatus === 'authorized');
 
-  // Chiffre d'affaires prévu sur l'année civile en cours
-  const annualProjectedRevenue = reservations
-    .filter((r) => {
-      if (!r.checkIn) return false;
-      const stayYear = new Date(r.checkIn).getFullYear();
-      return stayYear === currentYear && r.status !== 'cancelled';
-    })
-    .reduce((sum, r) => sum + (r.totalAmount || 0), 0);
+  // Chiffre d'affaires prévu et prix moyen par nuit sur l'année civile en cours
+  const getNightsCount = (checkIn?: string, checkOut?: string) => {
+    if (!checkIn || !checkOut) return 0;
+    const start = new Date(`${checkIn}T00:00:00Z`).getTime();
+    const end = new Date(`${checkOut}T00:00:00Z`).getTime();
+    if (Number.isNaN(start) || Number.isNaN(end)) return 0;
+    const diff = Math.round((end - start) / (1000 * 60 * 60 * 24));
+    return diff > 0 ? diff : 0;
+  };
 
-  const formattedRevenue = new Intl.NumberFormat('fr-FR', {
-    style: 'currency',
-    currency: 'EUR',
-    maximumFractionDigits: 0,
-  }).format(annualProjectedRevenue);
+  const annualRevenueBookings = reservations.filter((r) => {
+    if (!r.checkIn) return false;
+    const stayYear = new Date(r.checkIn).getFullYear();
+    return stayYear === currentYear && r.status !== 'cancelled';
+  });
+
+  const annualProjectedRevenue = annualRevenueBookings.reduce(
+    (sum, r) => sum + (r.totalAmount || 0),
+    0
+  );
+  const annualProjectedNights = annualRevenueBookings.reduce(
+    (sum, r) => sum + getNightsCount(r.checkIn, r.checkOut),
+    0
+  );
+  const avgPricePerNight =
+    annualProjectedNights > 0 ? Math.round(annualProjectedRevenue / annualProjectedNights) : 0;
+
+  const formatEur = (amount: number) =>
+    new Intl.NumberFormat('fr-FR', {
+      style: 'currency',
+      currency: 'EUR',
+      maximumFractionDigits: 0,
+    }).format(amount);
+
+  const formattedRevenue = formatEur(annualProjectedRevenue);
+  const formattedAvgNight = formatEur(avgPricePerNight);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans antialiased">
@@ -90,7 +112,11 @@ export default function BackofficeDashboard() {
                     {user?.role === 'concierge' ? '•••• €' : formattedRevenue}
                   </p>
                   <p className="text-[11px] text-emerald-700 font-semibold mt-1 inline-flex items-center gap-0.5">
-                    <span>Année civile en cours</span>
+                    <span>
+                      {annualProjectedNights > 0
+                        ? `Moy. ${user?.role === 'concierge' ? '••• €' : formattedAvgNight} / nuit`
+                        : 'Année civile en cours'}
+                    </span>
                     <ChevronRight className="w-3 h-3 opacity-60 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100" />
                   </p>
                 </div>
