@@ -84,11 +84,13 @@ export default function GuestPortal() {
     setTimeout(() => setCopiedWifi(false), 2000);
   };
 
-  const handleContractSigned = (signedAt: string) => {
+  const handleContractSigned = (signedAt: string, signatureDataUrl?: string, ipAddress?: string) => {
     if (!reservation) return;
     updateReservationState(reservation.bookingId, {
       contractSigned: true,
       contractSignedAt: signedAt,
+      contractSignatureData: signatureDataUrl,
+      contractSignerIp: ipAddress,
     }).then(setReservation);
   };
 

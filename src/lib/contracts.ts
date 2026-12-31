@@ -83,6 +83,138 @@ export function resetContractTemplate(): ContractTemplate {
   return DEFAULT_CONTRACT_TEMPLATE;
 }
 
+export async function fetchContractTemplateFromServer(): Promise<ContractTemplate> {
+  try {
+    const res = await fetch('/api/contracts.php?action=get_template');
+    if (res.ok) {
+      const data = await res.json();
+      if (data.status === 'success' && data.template && Array.isArray(data.template.clauses)) {
+        const merged = { ...DEFAULT_CONTRACT_TEMPLATE, ...data.template };
+        saveContractTemplate(merged);
+        return merged;
+      }
+    }
+  } catch (err) {
+    console.warn('Fallback modèle de contrat local:', err);
+  }
+  return getContractTemplate();
+}
+
+function getBackofficeAuthHeaders(): Record<string, string> {
+  try {
+    const token = localStorage.getItem('cosynest_backoffice_token');
+    if (token) {
+      return {
+        Authorization: `Bearer ${token}`,
+        'X-Admin-Token': token,
+      };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return {};
+}
+
+export async function saveContractTemplateToServer(template: ContractTemplate): Promise<boolean> {
+  saveContractTemplate(template);
+  try {
+    const res = await fetch('/api/contracts.php', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...getBackofficeAuthHeaders(),
+      },
+      body: JSON.stringify({ action: 'save_template', template }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      return data.status === 'success';
+    }
+  } catch (err) {
+    console.warn('Sauvegarde serveur modèle de contrat échouée (local OK):', err);
+  }
+  return false;
+}
+
+export interface PmsWebhookConfig {
+  webhookUrl: string;
+  guestPortalPattern: string;
+}
+
+export async function fetchPmsWebhookConfig(): Promise<PmsWebhookConfig | null> {
+  try {
+    const res = await fetch('/api/contracts.php?action=webhook_config', {
+      headers: {
+        Accept: 'application/json',
+        ...getBackofficeAuthHeaders(),
+      },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.status === 'success' && data.webhookUrl) {
+        return {
+          webhookUrl: data.webhookUrl,
+          guestPortalPattern: data.guestPortalPattern || 'https://chaletcosynest.fr/guest/[BOOKID]',
+        };
+      }
+    }
+  } catch (err) {
+    console.warn('Impossible de récupérer la config webhook PMS:', err);
+  }
+  return null;
+}
+
+export interface SignedContractResponse {
+  signedAt: string;
+  ipAddress?: string;
+  archivedOnServer: boolean;
+}
+
+export async function submitSignedContract(params: {
+  bookingId: string;
+  guestName: string;
+  signatureDataUrl: string;
+}): Promise<SignedContractResponse> {
+  const fallbackIso = new Date().toISOString();
+  try {
+    const res = await fetch('/api/contracts.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        action: 'sign_contract',
+        bookingId: params.bookingId,
+        guestName: params.guestName,
+        signatureDataUrl: params.signatureDataUrl,
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.status === 'success') {
+        return {
+          signedAt: data.signedAt || fallbackIso,
+          ipAddress: data.ipAddress,
+          archivedOnServer: true,
+        };
+      }
+    }
+  } catch (err) {
+    console.warn('Archivage serveur signature indisponible:', err);
+  }
+  return { signedAt: fallbackIso, archivedOnServer: false };
+}
+
+export function formatGuestFullAddress(reservation: Beds24Reservation): string {
+  const parts = [
+    reservation.guestAddress,
+    [reservation.guestPostcode, reservation.guestCity].filter(Boolean).join(' '),
+    reservation.guestCountry,
+  ]
+    .map((p) => (p || '').trim())
+    .filter(Boolean);
+  return parts.join(', ');
+}
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -124,6 +256,13 @@ export function openPrintableContract(
       ? `Signé électroniquement (eIDAS)${signedDate ? ` le ${signedDate}` : ''}`
       : 'Couvert par les CGV de la plateforme OTA'
     : 'En attente de signature du locataire';
+
+  const guestAddressLine = formatGuestFullAddress(reservation);
+  const signatureImgHtml =
+    reservation.contractSignatureData &&
+    reservation.contractSignatureData.startsWith('data:image/png;base64,')
+      ? `<div style="margin-top:12px;"><img src="${reservation.contractSignatureData}" alt="Signature électronique du locataire" style="max-height:90px;max-width:260px;border:1px solid #e2e8f0;border-radius:6px;background:#fff;padding:6px;" /></div>`
+      : '';
 
   const clausesHtml = template.clauses
     .map(
@@ -199,6 +338,7 @@ export function openPrintableContract(
         <p><strong>${escapeHtml(reservation.guestName)}</strong></p>
         <p>${escapeHtml(reservation.guestEmail || 'Non renseigné')}</p>
         <p>${escapeHtml(reservation.guestPhone || 'Non renseigné')}</p>
+        ${guestAddressLine ? `<p>${escapeHtml(guestAddressLine)}</p>` : ''}
       </div>
     </div>
 
@@ -217,6 +357,8 @@ export function openPrintableContract(
       <div>
         <strong>Statut de signature :</strong><br />
         <span>${escapeHtml(statusLabel)}</span>
+        ${reservation.contractSignerIp ? `<br /><span style="font-size:11px;color:#64748b;">Preuve IP : ${escapeHtml(reservation.contractSignerIp)}</span>` : ''}
+        ${signatureImgHtml}
       </div>
       <span class="${reservation.contractSigned ? 'badge-signed' : 'badge-pending'}">
         ${reservation.contractSigned ? 'VALIDE' : 'EN ATTENTE'}

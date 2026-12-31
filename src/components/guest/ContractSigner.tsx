@@ -1,15 +1,21 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Badge } from '@/components/ui/badge';
-import { FileText, CheckCircle2, ShieldCheck, Download, Edit3, Trash2 } from 'lucide-react';
+import { FileText, CheckCircle2, ShieldCheck, Download, Edit3, Trash2, Loader2 } from 'lucide-react';
 import { Beds24Reservation } from '@/lib/beds24';
-import { getContractTemplate, openPrintableContract } from '@/lib/contracts';
+import {
+  ContractTemplate,
+  getContractTemplate,
+  fetchContractTemplateFromServer,
+  openPrintableContract,
+  submitSignedContract,
+  formatGuestFullAddress,
+} from '@/lib/contracts';
 
 interface ContractSignerProps {
   reservation: Beds24Reservation;
-  onSigned: (signedAt: string) => void;
+  onSigned: (signedAt: string, signatureDataUrl?: string, ipAddress?: string) => void;
 }
 
 export const ContractSigner: React.FC<ContractSignerProps> = ({ reservation, onSigned }) => {
@@ -17,9 +23,18 @@ export const ContractSigner: React.FC<ContractSignerProps> = ({ reservation, onS
   const [isDrawing, setIsDrawing] = useState(false);
   const [hasSignature, setHasSignature] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [signed, setSigned] = useState(reservation.contractSigned);
   const [signedTimestamp, setSignedTimestamp] = useState<string | null>(reservation.contractSignedAt || null);
-  const template = getContractTemplate();
+  const [signatureData, setSignatureData] = useState<string | undefined>(reservation.contractSignatureData);
+  const [signerIp, setSignerIp] = useState<string | undefined>(reservation.contractSignerIp);
+  const [template, setTemplate] = useState<ContractTemplate>(() => getContractTemplate());
+
+  useEffect(() => {
+    fetchContractTemplateFromServer().then(setTemplate);
+  }, []);
+
+  const guestFullAddress = formatGuestFullAddress(reservation);
 
   const startDrawing = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -69,12 +84,25 @@ export const ContractSigner: React.FC<ContractSignerProps> = ({ reservation, onS
     setHasSignature(false);
   };
 
-  const handleSign = () => {
-    if (!hasSignature || !acceptedTerms) return;
-    const now = new Date().toISOString();
-    setSigned(true);
-    setSignedTimestamp(now);
-    onSigned(now);
+  const handleSign = async () => {
+    if (!hasSignature || !acceptedTerms || submitting) return;
+    setSubmitting(true);
+    try {
+      const dataUrl = canvasRef.current ? canvasRef.current.toDataURL('image/png') : '';
+      const result = await submitSignedContract({
+        bookingId: reservation.bookingId,
+        guestName: reservation.guestName,
+        signatureDataUrl: dataUrl,
+      });
+
+      setSigned(true);
+      setSignedTimestamp(result.signedAt);
+      if (dataUrl) setSignatureData(dataUrl);
+      if (result.ipAddress) setSignerIp(result.ipAddress);
+      onSigned(result.signedAt, dataUrl || undefined, result.ipAddress);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (signed) {
@@ -94,14 +122,37 @@ export const ContractSigner: React.FC<ContractSignerProps> = ({ reservation, onS
         <CardContent className="space-y-3 text-xs text-emerald-800 pt-1">
           <div className="p-3 bg-white/90 rounded-xl border border-emerald-200 space-y-1 text-xs shadow-xs">
             <p><span className="font-bold text-emerald-900">Locataire :</span> {reservation.guestName}</p>
+            {guestFullAddress && (
+              <p><span className="font-bold text-emerald-900">Adresse :</span> {guestFullAddress}</p>
+            )}
             <p><span className="font-bold text-emerald-900">Période :</span> Du {reservation.checkIn} au {reservation.checkOut}</p>
             <p><span className="font-bold text-emerald-900">Montant total :</span> {reservation.totalAmount} €</p>
-            <p><span className="font-bold text-emerald-900">Statut eIDAS :</span> Valide & Conforme</p>
+            <p><span className="font-bold text-emerald-900">Statut eIDAS :</span> Valide & Archivé</p>
+            {signatureData && (
+              <div className="pt-2">
+                <img
+                  src={signatureData}
+                  alt="Votre signature électronique"
+                  className="max-h-16 border border-emerald-100 rounded-lg bg-white p-1"
+                />
+              </div>
+            )}
           </div>
           <Button
             variant="outline"
             size="sm"
-            onClick={() => openPrintableContract({ ...reservation, contractSigned: true, contractSignedAt: signedTimestamp || reservation.contractSignedAt }, template)}
+            onClick={() =>
+              openPrintableContract(
+                {
+                  ...reservation,
+                  contractSigned: true,
+                  contractSignedAt: signedTimestamp || reservation.contractSignedAt,
+                  contractSignatureData: signatureData || reservation.contractSignatureData,
+                  contractSignerIp: signerIp || reservation.contractSignerIp,
+                },
+                template
+              )
+            }
             className="w-full border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-100 font-semibold rounded-xl text-xs"
           >
             <Download className="w-4 h-4 mr-2 text-emerald-600" /> Télécharger mon contrat PDF
@@ -130,7 +181,7 @@ export const ContractSigner: React.FC<ContractSignerProps> = ({ reservation, onS
         <div className="bg-amber-50/50 p-3.5 rounded-xl border border-amber-900/10 text-xs text-amber-900/80 max-h-48 overflow-y-auto space-y-2 leading-relaxed">
           <p className="font-bold text-[#9B6B43] font-serif">CONTRAT DE LOCATION DE VACANCES - {template.propertyName.toUpperCase()}</p>
           <p>
-            Entre <strong>{template.landlordName}</strong> ({template.propertyAddress}) et le locataire principal <strong>{reservation.guestName}</strong> ({reservation.guestEmail}), pour le séjour du <strong>{reservation.checkIn}</strong> ({template.checkInTime}) au <strong>{reservation.checkOut}</strong> ({template.checkOutTime}) ({reservation.numberOfGuests} personnes).
+            Entre <strong>{template.landlordName}</strong> ({template.propertyAddress}) et le locataire principal <strong>{reservation.guestName}</strong> ({reservation.guestEmail}{guestFullAddress ? ` — ${guestFullAddress}` : ''}), pour le séjour du <strong>{reservation.checkIn}</strong> ({template.checkInTime}) au <strong>{reservation.checkOut}</strong> ({template.checkOutTime}) ({reservation.numberOfGuests} personnes).
           </p>
           {template.clauses.map((clause) => (
             <React.Fragment key={clause.id}>
@@ -158,7 +209,7 @@ export const ContractSigner: React.FC<ContractSignerProps> = ({ reservation, onS
           <div className="flex justify-between items-center text-xs text-amber-900/70 font-medium">
             <span className="flex items-center gap-1"><Edit3 className="w-3.5 h-3.5 text-[#9B6B43]" /> Signer dans l'encadré :</span>
             {hasSignature && (
-              <button onClick={clearCanvas} className="text-rose-700 hover:text-rose-800 flex items-center gap-1 text-[11px] font-semibold">
+              <button type="button" onClick={clearCanvas} className="text-rose-700 hover:text-rose-800 flex items-center gap-1 text-[11px] font-semibold">
                 <Trash2 className="w-3 h-3" /> Effacer
               </button>
             )}
@@ -184,10 +235,18 @@ export const ContractSigner: React.FC<ContractSignerProps> = ({ reservation, onS
       <CardFooter className="pt-1 pb-4">
         <Button
           onClick={handleSign}
-          disabled={!hasSignature || !acceptedTerms}
+          disabled={!hasSignature || !acceptedTerms || submitting}
           className="w-full bg-[#9B6B43] hover:bg-[#855a38] text-white font-serif font-semibold text-xs py-3 rounded-xl shadow-md shadow-[#9B6B43]/20"
         >
-          <ShieldCheck className="w-4 h-4 mr-2" /> Valider et Signer le Contrat
+          {submitting ? (
+            <>
+              <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Enregistrement sécurisé...
+            </>
+          ) : (
+            <>
+              <ShieldCheck className="w-4 h-4 mr-2" /> Valider et Signer le Contrat
+            </>
+          )}
         </Button>
       </CardFooter>
     </Card>

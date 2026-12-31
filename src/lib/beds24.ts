@@ -4,6 +4,10 @@ export interface Beds24Reservation {
   guestName: string;
   guestEmail: string;
   guestPhone: string;
+  guestAddress?: string;
+  guestPostcode?: string;
+  guestCity?: string;
+  guestCountry?: string;
   checkIn: string; // YYYY-MM-DD
   checkOut: string; // YYYY-MM-DD
   numberOfGuests: number;
@@ -14,6 +18,8 @@ export interface Beds24Reservation {
   requiresContract: boolean;
   contractSigned: boolean;
   contractSignedAt?: string;
+  contractSignatureData?: string;
+  contractSignerIp?: string;
   identityVerified: boolean;
   depositStatus: 'pending' | 'authorized' | 'released' | 'claimed';
   depositAmount: number;

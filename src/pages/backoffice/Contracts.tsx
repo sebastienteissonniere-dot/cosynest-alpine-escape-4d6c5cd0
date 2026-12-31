@@ -22,6 +22,7 @@ import {
   Trash2,
   Loader2,
   X,
+  Webhook,
 } from 'lucide-react';
 import {
   fetchAllReservations,
@@ -30,10 +31,14 @@ import {
 } from '@/lib/beds24';
 import {
   ContractTemplate,
+  PmsWebhookConfig,
   getContractTemplate,
-  saveContractTemplate,
+  fetchContractTemplateFromServer,
+  saveContractTemplateToServer,
+  fetchPmsWebhookConfig,
   resetContractTemplate,
   openPrintableContract,
+  formatGuestFullAddress,
 } from '@/lib/contracts';
 import { useAuth } from '@/contexts/AuthContext';
 import { BackofficeHeader } from '@/components/backoffice/BackofficeHeader';
@@ -64,6 +69,11 @@ export default function BackofficeContracts() {
   const [draftTemplate, setDraftTemplate] = useState<ContractTemplate>(() => getContractTemplate());
   const [templateSavedToast, setTemplateSavedToast] = useState(false);
 
+  // PMS Webhook configuration modal state
+  const [showWebhookModal, setShowWebhookModal] = useState(false);
+  const [webhookConfig, setWebhookConfig] = useState<PmsWebhookConfig | null>(null);
+  const [copiedWebhookField, setCopiedWebhookField] = useState<string | null>(null);
+
   // Preview modal state
   const [previewReservation, setPreviewReservation] = useState<Beds24Reservation | null>(null);
 
@@ -85,6 +95,7 @@ export default function BackofficeContracts() {
 
   useEffect(() => {
     loadReservations();
+    fetchContractTemplateFromServer().then(setTemplate);
   }, []);
 
   const isConcierge = user?.role === 'concierge';
@@ -189,19 +200,63 @@ export default function BackofficeContracts() {
     setShowTemplateModal(true);
   };
 
-  const handleSaveTemplate = () => {
-    saveContractTemplate(draftTemplate);
+  const handleSaveTemplate = async () => {
+    await saveContractTemplateToServer(draftTemplate);
     setTemplate(draftTemplate);
     setShowTemplateModal(false);
     setTemplateSavedToast(true);
     setTimeout(() => setTemplateSavedToast(false), 3000);
   };
 
-  const handleResetTemplate = () => {
+  const handleResetTemplate = async () => {
     const def = resetContractTemplate();
     setDraftTemplate(JSON.parse(JSON.stringify(def)));
     setTemplate(def);
+    await saveContractTemplateToServer(def);
   };
+
+  const handleOpenWebhookModal = async () => {
+    setShowWebhookModal(true);
+    if (!webhookConfig) {
+      const cfg = await fetchPmsWebhookConfig();
+      setWebhookConfig(cfg);
+    }
+  };
+
+  const copyWebhookSnippet = (key: string, value: string) => {
+    navigator.clipboard.writeText(value);
+    setCopiedWebhookField(key);
+    setTimeout(() => setCopiedWebhookField(null), 2000);
+  };
+
+  const beds24PayloadJson = `{
+  "bookingId": "[BOOKID]",
+  "source": "[REFERER]",
+  "status": "[STATUS]",
+  "dates": {
+    "arrival": "[ARRIVAL]",
+    "departure": "[DEPARTURE]"
+  },
+  "guest": {
+    "firstName": "[GUESTFIRSTNAME]",
+    "lastName": "[GUESTNAME]",
+    "email": "[GUESTEMAIL]",
+    "phone": "[GUESTPHONE]",
+    "address": "[GUESTADDRESS]",
+    "postcode": "[GUESTPOSTCODE]",
+    "city": "[GUESTCITY]",
+    "country": "[GUESTCOUNTRY]"
+  },
+  "pricing": {
+    "price": "[PRICE]",
+    "deposit": "[DEPOSIT]"
+  },
+  "occupancy": {
+    "numAdult": "[NUMADULT]",
+    "numChild": "[NUMCHILD]"
+  },
+  "notes": "[NOTES]"
+}`;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans antialiased">
@@ -209,14 +264,24 @@ export default function BackofficeContracts() {
         activeTab="contracts"
         rightElement={
           !isConcierge ? (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={handleOpenTemplateModal}
-              className="border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-semibold rounded-xl"
-            >
-              <Settings2 className="w-3.5 h-3.5 mr-1.5 text-indigo-600" /> Modèle de contrat
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleOpenWebhookModal}
+                className="border-indigo-200 bg-indigo-50/60 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold rounded-xl"
+              >
+                <Webhook className="w-3.5 h-3.5 mr-1.5" /> Connexion PMS
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleOpenTemplateModal}
+                className="border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-semibold rounded-xl"
+              >
+                <Settings2 className="w-3.5 h-3.5 mr-1.5 text-indigo-600" /> Modèle de contrat
+              </Button>
+            </div>
           ) : undefined
         }
       />
@@ -577,6 +642,9 @@ export default function BackofficeContracts() {
                   <p className="font-bold text-slate-900">{previewReservation.guestName}</p>
                   <p>{previewReservation.guestEmail || 'Email non renseigné'}</p>
                   <p>{previewReservation.guestPhone || 'Téléphone non renseigné'}</p>
+                  {formatGuestFullAddress(previewReservation) && (
+                    <p>{formatGuestFullAddress(previewReservation)}</p>
+                  )}
                 </div>
               </div>
 
@@ -600,6 +668,25 @@ export default function BackofficeContracts() {
                   </div>
                 ))}
               </div>
+
+              {previewReservation.contractSignatureData && (
+                <div className="p-3.5 bg-emerald-50/70 rounded-xl border border-emerald-200 space-y-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                    Preuve de signature électronique (eIDAS)
+                  </p>
+                  <img
+                    src={previewReservation.contractSignatureData}
+                    alt="Signature du locataire"
+                    className="max-h-20 bg-white border border-emerald-200 rounded-lg p-1.5"
+                  />
+                  <p className="text-[11px] text-emerald-800">
+                    {previewReservation.contractSignedAt
+                      ? `Signé le ${new Date(previewReservation.contractSignedAt).toLocaleString('fr-FR')}`
+                      : 'Signé'}
+                    {previewReservation.contractSignerIp ? ` • IP : ${previewReservation.contractSignerIp}` : ''}
+                  </p>
+                </div>
+              )}
             </CardContent>
             <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2">
               <Button size="sm" variant="outline" onClick={() => setPreviewReservation(null)} className="rounded-xl text-xs">
@@ -765,6 +852,109 @@ export default function BackofficeContracts() {
                   Enregistrer le modèle
                 </Button>
               </div>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* Modal: PMS Webhook Setup (Beds24 Auto Action) */}
+      {showWebhookModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <Card className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white rounded-2xl shadow-2xl overflow-hidden">
+            <CardHeader className="py-4 px-6 border-b border-slate-200 flex flex-row items-center justify-between">
+              <div>
+                <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Webhook className="w-4 h-4 text-indigo-600" /> Connexion PMS (Auto Action Webhook)
+                </CardTitle>
+                <p className="text-xs text-slate-500">
+                  Synchronisez automatiquement chaque réservation Direct &amp; OTA vers ce backoffice et le portail de signature.
+                </p>
+              </div>
+              <Button size="icon" variant="ghost" onClick={() => setShowWebhookModal(false)} className="rounded-xl">
+                <X className="w-4 h-4" />
+              </Button>
+            </CardHeader>
+
+            <CardContent className="p-6 overflow-y-auto space-y-5 text-xs text-slate-700">
+              {/* Step 1: Webhook URL */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="font-bold text-slate-900">1. URL du Webhook (POST JSON)</p>
+                  {webhookConfig?.webhookUrl && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => copyWebhookSnippet('url', webhookConfig.webhookUrl)}
+                      className="h-7 text-xs rounded-lg"
+                    >
+                      {copiedWebhookField === 'url' ? (
+                        <span className="flex items-center text-emerald-600 font-bold"><Check className="w-3.5 h-3.5 mr-1" /> Copié</span>
+                      ) : (
+                        <span className="flex items-center"><Copy className="w-3.5 h-3.5 mr-1" /> Copier l&apos;URL</span>
+                      )}
+                    </Button>
+                  )}
+                </div>
+                <div className="p-3 bg-slate-900 text-emerald-300 font-mono text-[11px] rounded-xl break-all">
+                  {webhookConfig?.webhookUrl || 'Chargement de votre URL sécurisée...'}
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Dans votre PMS (<em>Settings &gt; Guest Management &gt; Auto Actions</em>), créez une action <strong>Request URL</strong> en méthode <strong>POST</strong> sur les déclencheurs <em>New Booking</em> et <em>Booking Modified</em>. Ajoutez <code>&amp;sendEmail=1</code> à la fin de l&apos;URL si vous souhaitez que le serveur CosyNest envoie automatiquement l&apos;e-mail d&apos;accès au client.
+                </p>
+              </div>
+
+              {/* Step 2: JSON Payload */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="font-bold text-slate-900">2. Corps JSON à coller dans l&apos;Auto Action</p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => copyWebhookSnippet('json', beds24PayloadJson)}
+                    className="h-7 text-xs rounded-lg"
+                  >
+                    {copiedWebhookField === 'json' ? (
+                      <span className="flex items-center text-emerald-600 font-bold"><Check className="w-3.5 h-3.5 mr-1" /> Copié</span>
+                    ) : (
+                      <span className="flex items-center"><Copy className="w-3.5 h-3.5 mr-1" /> Copier le JSON</span>
+                    )}
+                  </Button>
+                </div>
+                <pre className="p-3.5 bg-slate-900 text-slate-100 font-mono text-[11px] rounded-xl overflow-x-auto leading-relaxed">
+                  {beds24PayloadJson}
+                </pre>
+              </div>
+
+              {/* Step 3: Guest Link in PMS Email */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="font-bold text-slate-900">3. Lien de signature à insérer dans l&apos;e-mail de confirmation PMS</p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => copyWebhookSnippet('link', webhookConfig?.guestPortalPattern || 'https://chaletcosynest.fr/guest/[BOOKID]')}
+                    className="h-7 text-xs rounded-lg"
+                  >
+                    {copiedWebhookField === 'link' ? (
+                      <span className="flex items-center text-emerald-600 font-bold"><Check className="w-3.5 h-3.5 mr-1" /> Copié</span>
+                    ) : (
+                      <span className="flex items-center"><Copy className="w-3.5 h-3.5 mr-1" /> Copier le lien</span>
+                    )}
+                  </Button>
+                </div>
+                <div className="p-3 bg-indigo-50 border border-indigo-200 text-indigo-800 font-mono text-xs rounded-xl">
+                  {webhookConfig?.guestPortalPattern || 'https://chaletcosynest.fr/guest/[BOOKID]'}
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Dès que le client signe sur ce portail, sa signature manuscrite + horodatage + IP sont archivés ici, une alerte e-mail est envoyée à <strong>contact@chaletcosynest.fr</strong> et le code OTP de la boîte à clés extérieure Igloohome se débloque automatiquement.
+                </p>
+              </div>
+            </CardContent>
+
+            <div className="p-4 border-t border-slate-200 bg-slate-50 flex justify-end">
+              <Button size="sm" onClick={() => setShowWebhookModal(false)} className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold">
+                Fermer
+              </Button>
             </div>
           </Card>
         </div>
