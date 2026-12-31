@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cosynest-guest-app-v13';
+const CACHE_NAME = 'cosynest-guest-app-v14';
 const ASSETS_TO_CACHE = [
   '/',
   '/manifest.json',

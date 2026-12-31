@@ -43,8 +43,8 @@ import {
 import { useAuth } from '@/contexts/AuthContext';
 import { BackofficeHeader } from '@/components/backoffice/BackofficeHeader';
 
-type ContractFilter = 'all' | 'pending' | 'signed' | 'direct' | 'ota';
-const VALID_FILTERS: ContractFilter[] = ['all', 'pending', 'signed', 'direct', 'ota'];
+type ContractFilter = 'all' | 'pending' | 'signed';
+const VALID_FILTERS: ContractFilter[] = ['all', 'pending', 'signed'];
 
 const formatEur = (amount: number) =>
   new Intl.NumberFormat('fr-FR', {
@@ -100,12 +100,12 @@ export default function BackofficeContracts() {
 
   const isConcierge = user?.role === 'concierge';
 
-  const pendingContracts = reservations.filter((r) => r.requiresContract && !r.contractSigned);
-  const signedContracts = reservations.filter((r) => r.contractSigned);
-  const directContracts = reservations.filter((r) => r.requiresContract);
-  const otaContracts = reservations.filter((r) => !r.requiresContract);
+  const directContracts = reservations.filter((r) => r.source === 'Direct');
+  const otaExcludedCount = reservations.length - directContracts.length;
+  const pendingContracts = directContracts.filter((r) => !r.contractSigned);
+  const signedContracts = directContracts.filter((r) => Boolean(r.contractSigned));
 
-  const filtered = reservations.filter((r) => {
+  const filtered = directContracts.filter((r) => {
     const q = searchTerm.trim().toLowerCase();
     if (q) {
       const match =
@@ -115,10 +115,8 @@ export default function BackofficeContracts() {
       if (!match) return false;
     }
 
-    if (activeFilter === 'pending') return r.requiresContract && !r.contractSigned;
+    if (activeFilter === 'pending') return !r.contractSigned;
     if (activeFilter === 'signed') return Boolean(r.contractSigned);
-    if (activeFilter === 'direct') return Boolean(r.requiresContract);
-    if (activeFilter === 'ota') return !r.requiresContract;
     return true;
   });
 
@@ -294,8 +292,23 @@ export default function BackofficeContracts() {
           </div>
         )}
 
-        {/* 4 Clickable KPI Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Direct-only info banner */}
+        <div className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-200/80 text-indigo-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-medium">
+            <FileText className="w-4 h-4 text-indigo-600 flex-shrink-0" />
+            <span>
+              <strong>Réservations en direct uniquement :</strong> le contrat de location n&apos;est généré et envoyé que pour les séjours réservés en direct.
+            </span>
+          </div>
+          {otaExcludedCount > 0 && (
+            <span className="text-[11px] font-semibold text-indigo-700 bg-white px-2.5 py-1 rounded-full border border-indigo-200 self-start sm:self-auto whitespace-nowrap">
+              {otaExcludedCount} réservation(s) OTA exclue(s)
+            </span>
+          )}
+        </div>
+
+        {/* 3 Clickable KPI Cards (Direct Bookings Only) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <button
             type="button"
             onClick={() => setActiveFilter('all')}
@@ -306,10 +319,10 @@ export default function BackofficeContracts() {
             <Card className="h-full bg-white border-slate-200/80 shadow-sm rounded-2xl">
               <CardContent className="p-5 flex items-center justify-between">
                 <div>
-                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Tous les séjours</p>
-                  <p className="text-3xl font-extrabold text-slate-900 mt-1">{reservations.length}</p>
-                  <p className="text-[11px] text-slate-500 font-semibold mt-1">
-                    {directContracts.length} directs • {otaContracts.length} OTA
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Contrats Directs</p>
+                  <p className="text-3xl font-extrabold text-slate-900 mt-1">{directContracts.length}</p>
+                  <p className="text-[11px] text-indigo-600 font-semibold mt-1">
+                    Réservations directes concernées
                   </p>
                 </div>
                 <div className="p-3 bg-indigo-50 text-indigo-600 rounded-2xl border border-indigo-100">
@@ -360,27 +373,6 @@ export default function BackofficeContracts() {
               </CardContent>
             </Card>
           </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveFilter('ota')}
-            className={`text-left rounded-2xl transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
-              activeFilter === 'ota' ? 'ring-2 ring-amber-500 shadow-md' : 'hover:shadow-md hover:-translate-y-0.5'
-            }`}
-          >
-            <Card className="h-full bg-white border-slate-200/80 shadow-sm rounded-2xl">
-              <CardContent className="p-5 flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Couverts OTA</p>
-                  <p className="text-3xl font-extrabold text-amber-600 mt-1">{otaContracts.length}</p>
-                  <p className="text-[11px] text-amber-700 font-semibold mt-1">CGV Airbnb / Booking</p>
-                </div>
-                <div className="p-3 bg-amber-50 text-amber-600 rounded-2xl border border-amber-100">
-                  <Globe className="w-6 h-6" />
-                </div>
-              </CardContent>
-            </Card>
-          </button>
         </div>
 
         {/* Search & Filter Bar */}
@@ -391,7 +383,7 @@ export default function BackofficeContracts() {
               onClick={() => setActiveFilter('all')}
               className={activeFilter === 'all' ? 'bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl' : 'bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-medium rounded-xl'}
             >
-              Tous ({reservations.length})
+              Tous les directs ({directContracts.length})
             </Button>
             <Button
               size="sm"
@@ -406,20 +398,6 @@ export default function BackofficeContracts() {
               className={activeFilter === 'signed' ? 'bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl' : 'bg-slate-50 hover:bg-emerald-50 border border-slate-200 text-slate-600 text-xs font-medium rounded-xl'}
             >
               Signés ({signedContracts.length})
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => setActiveFilter('direct')}
-              className={activeFilter === 'direct' ? 'bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl' : 'bg-slate-50 hover:bg-indigo-50 border border-slate-200 text-slate-600 text-xs font-medium rounded-xl'}
-            >
-              Directs ({directContracts.length})
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => setActiveFilter('ota')}
-              className={activeFilter === 'ota' ? 'bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-xl' : 'bg-slate-50 hover:bg-amber-50 border border-slate-200 text-slate-600 text-xs font-medium rounded-xl'}
-            >
-              OTA ({otaContracts.length})
             </Button>
           </div>
 
@@ -946,7 +924,7 @@ export default function BackofficeContracts() {
                   {webhookConfig?.guestPortalPattern || 'https://chaletcosynest.fr/guest/[BOOKID]'}
                 </div>
                 <p className="text-[11px] text-slate-500">
-                  Dès que le client signe sur ce portail, sa signature manuscrite + horodatage + IP sont archivés ici, une alerte e-mail est envoyée à <strong>contact@chaletcosynest.fr</strong> et le code OTP de la boîte à clés extérieure Igloohome se débloque automatiquement.
+                  Le contrat de location n&apos;apparaît et n&apos;est exigé <strong>que pour les réservations en direct</strong> (automatiquement masqué pour Airbnb / Booking / VRBO). Dès que le client signe, sa signature + horodatage + IP sont archivés ici, une alerte est envoyée à <strong>contact@chaletcosynest.fr</strong> et le code OTP de la boîte à clés extérieure Igloohome se débloque automatiquement.
                 </p>
               </div>
             </CardContent>

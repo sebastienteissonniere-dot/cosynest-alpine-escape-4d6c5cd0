@@ -165,7 +165,7 @@ $stmtEx = $pdo->prepare("SELECT * FROM reservations WHERE booking_id = ?");
 $stmtEx->execute([$bookingId]);
 $existing = $stmtEx->fetch();
 
-$contractSigned = $existing ? (int)$existing['contract_signed'] : ($requiresContract ? 0 : 1);
+$contractSigned = $existing ? (int)$existing['contract_signed'] : 0;
 $contractSignedAt = $existing ? $existing['contract_signed_at'] : null;
 $identityVerified = $existing ? (int)$existing['identity_verified'] : 0;
 $depositStatus = $existing ? $existing['deposit_status'] : 'pending';
@@ -255,11 +255,23 @@ $stmt->execute([
 $guestPortalUrl = "https://chaletcosynest.fr/guest/" . rawurlencode($bookingId);
 
 // Optional automatic email to guest when ?sendEmail=1 is enabled on a brand-new booking
+// Contract signature is ONLY requested for Direct bookings (never OTA)
 $emailSent = false;
 if (!$existing && !empty($_GET['sendEmail']) && !empty($guestEmail) && filter_var($guestEmail, FILTER_VALIDATE_EMAIL)) {
     $safeName = htmlspecialchars($fullName, ENT_QUOTES, 'UTF-8');
     $safeIn = htmlspecialchars($checkIn, ENT_QUOTES, 'UTF-8');
     $safeOut = htmlspecialchars($checkOut, ENT_QUOTES, 'UTF-8');
+    $isDirectBooking = ($source === 'Direct');
+    $emailSubject = $isDirectBooking
+        ? "Chalet CosyNest — Votre contrat de location et accès séjour (Réf. {$bookingId})"
+        : "Chalet CosyNest — Vos accès et instructions de séjour (Réf. {$bookingId})";
+    $emailIntro = $isDirectBooking
+        ? "Accédez à votre espace voyageur pour signer électroniquement votre contrat de location, valider votre identité, enregistrer votre caution Swikly et récupérer le code de la boîte à clés extérieure Igloohome :"
+        : "Accédez à votre espace voyageur pour valider votre identité et récupérer le code de la boîte à clés extérieure Igloohome :";
+    $ctaLabel = $isDirectBooking
+        ? "Signer mon contrat & accéder au Portail"
+        : "Accéder à mon Portail Voyageur";
+
     $htmlGuest = "
     <!DOCTYPE html>
     <html lang='fr'><head><meta charset='UTF-8'></head>
@@ -269,13 +281,13 @@ if (!$existing && !empty($_GET['sendEmail']) && !empty($guestEmail) && filter_va
         <p style='text-align:center;font-size:12px;color:#785233;text-transform:uppercase;letter-spacing:1.5px;margin:0 0 24px;'>Vars 2000 • Espace Voyageur</p>
         <p>Bonjour <strong>{$safeName}</strong>,</p>
         <p>Votre réservation du <strong>{$safeIn}</strong> au <strong>{$safeOut}</strong> est confirmée.</p>
-        <p>Accédez à votre espace voyageur pour signer votre contrat de location, valider votre identité et récupérer le code de la boîte à clés extérieure Igloohome :</p>
+        <p>{$emailIntro}</p>
         <p style='text-align:center;margin:24px 0;'>
-          <a href='{$guestPortalUrl}' style='display:inline-block;background:#9B6B43;color:#fff;padding:14px 28px;border-radius:12px;text-decoration:none;font-weight:bold;font-family:Helvetica,Arial,sans-serif;'>Accéder à mon Portail Voyageur</a>
+          <a href='{$guestPortalUrl}' style='display:inline-block;background:#9B6B43;color:#fff;padding:14px 28px;border-radius:12px;text-decoration:none;font-weight:bold;font-family:Helvetica,Arial,sans-serif;'>{$ctaLabel}</a>
         </p>
       </div>
     </body></html>";
-    $mailRes = send_php_email($guestEmail, "Chalet CosyNest — Votre contrat et accès séjour (Réf. {$bookingId})", $htmlGuest);
+    $mailRes = send_php_email($guestEmail, $emailSubject, $htmlGuest);
     $emailSent = !empty($mailRes['success']);
 }
 

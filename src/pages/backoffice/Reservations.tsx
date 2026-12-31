@@ -85,14 +85,14 @@ export default function BackofficeReservations() {
 
   // Apply scope first to compute source counts matching current scope
   const scopedReservations = reservations.filter((r) => {
-    if (scopeFilter === 'signed_contracts') return Boolean(r.contractSigned);
+    if (scopeFilter === 'signed_contracts') return r.source === 'Direct' && Boolean(r.contractSigned);
     if (scopeFilter === 'revenue_year') return isInRevenueYear(r);
     return true;
   });
 
   const scopedDirectCount = scopedReservations.filter((r) => r.source === 'Direct').length;
   const scopedOtaCount = scopedReservations.filter((r) => r.source !== 'Direct').length;
-  const signedContractsCount = reservations.filter((r) => r.contractSigned).length;
+  const signedContractsCount = reservations.filter((r) => r.source === 'Direct' && r.contractSigned).length;
 
   const filtered = scopedReservations.filter((r) => {
     if (sourceFilter === 'Direct') return r.source === 'Direct';
@@ -308,14 +308,16 @@ export default function BackofficeReservations() {
                       }`}>
                         {res.source}
                       </span>
-                      {res.contractSigned ? (
-                        <span className="inline-flex items-center gap-1 text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-full text-[11px] border border-emerald-200">
-                          <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Contrat Signé
-                        </span>
-                      ) : res.requiresContract ? (
-                        <span className="inline-flex items-center gap-1 text-red-700 font-bold bg-red-50 px-2 py-0.5 rounded-full text-[11px] border border-red-200">
-                          <AlertCircle className="w-3 h-3 text-red-600" /> Contrat Requis
-                        </span>
+                      {res.source === 'Direct' ? (
+                        res.contractSigned ? (
+                          <span className="inline-flex items-center gap-1 text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-full text-[11px] border border-emerald-200">
+                            <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Contrat Signé
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-red-700 font-bold bg-red-50 px-2 py-0.5 rounded-full text-[11px] border border-red-200">
+                            <AlertCircle className="w-3 h-3 text-red-600" /> Contrat Requis
+                          </span>
+                        )
                       ) : null}
                       {res.depositStatus === 'authorized' && (
                         <span className="inline-flex items-center gap-1 text-amber-700 font-bold bg-amber-50 px-2 py-0.5 rounded-full text-[11px] border border-amber-200">

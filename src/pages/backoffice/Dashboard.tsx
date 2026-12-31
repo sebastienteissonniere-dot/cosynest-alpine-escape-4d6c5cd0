@@ -49,7 +49,7 @@ export default function BackofficeDashboard() {
   const currentYear = new Date().getFullYear();
 
   const directBookings = reservations.filter((r) => r.source === 'Direct');
-  const signedContracts = reservations.filter((r) => r.contractSigned);
+  const signedContracts = directBookings.filter((r) => r.contractSigned);
   const authorizedDeposits = reservations.filter((r) => r.depositStatus === 'authorized');
 
   // Chiffre d'affaires prévu sur l'année civile en cours
@@ -134,7 +134,7 @@ export default function BackofficeDashboard() {
                   <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Contrats Signés</p>
                   <p className="text-3xl font-extrabold text-emerald-600 mt-1">{signedContracts.length}</p>
                   <p className="text-[11px] text-emerald-700 font-semibold mt-1 inline-flex items-center gap-0.5">
-                    <span>Conformité eIDAS PDF</span>
+                    <span>{signedContracts.length} / {directBookings.length} directs signés</span>
                     <ChevronRight className="w-3 h-3 opacity-60 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100" />
                   </p>
                 </div>
@@ -241,16 +241,16 @@ export default function BackofficeDashboard() {
                         {r.checkIn} ➔ {r.checkOut}
                       </td>
                       <td className="py-3.5 px-4">
-                        {r.contractSigned ? (
+                        {r.source !== 'Direct' ? (
+                          <span className="text-slate-400 font-medium">Sans contrat (OTA)</span>
+                        ) : r.contractSigned ? (
                           <span className="inline-flex items-center gap-1 text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-full text-[11px] border border-emerald-200">
                             <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Signé
                           </span>
-                        ) : r.requiresContract ? (
+                        ) : (
                           <span className="inline-flex items-center gap-1 text-red-700 font-bold bg-red-50 px-2 py-0.5 rounded-full text-[11px] border border-red-200">
                             <AlertCircle className="w-3 h-3 text-red-600" /> Requis
                           </span>
-                        ) : (
-                          <span className="text-slate-400 font-medium">OTA (Inclus)</span>
                         )}
                       </td>
                       <td className="py-3.5 px-4">

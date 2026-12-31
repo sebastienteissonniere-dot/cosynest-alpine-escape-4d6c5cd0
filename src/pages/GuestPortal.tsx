@@ -143,7 +143,8 @@ export default function GuestPortal() {
     );
   }
 
-  const contractOk = !reservation.requiresContract || reservation.contractSigned;
+  const needsContract = reservation.source === 'Direct' && reservation.requiresContract;
+  const contractOk = !needsContract || reservation.contractSigned;
   const depositOk = reservation.source === 'Airbnb' || reservation.depositStatus === 'authorized';
   const isUnlocked = contractOk && reservation.identityVerified && depositOk;
 
@@ -300,7 +301,7 @@ export default function GuestPortal() {
           {/* SECTION 1: ACCÈS, CODES SERRURES & CONTRAT */}
           {activeTab === 'access' && (
             <div className="space-y-4">
-              {reservation.requiresContract && (
+              {needsContract && (
                 <ContractSigner reservation={reservation} onSigned={handleContractSigned} />
               )}
 
@@ -323,6 +324,7 @@ export default function GuestPortal() {
                 checkInDate={reservation.checkIn}
                 checkOutDate={reservation.checkOut}
                 isUnlocked={isUnlocked}
+                requiresContract={needsContract}
               />
             </div>
           )}

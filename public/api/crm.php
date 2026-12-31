@@ -314,6 +314,24 @@ if ($method === 'POST') {
             exit();
         }
 
+        // Enforce direct-booking-only rule: never send a rental contract reminder to an OTA booking
+        try {
+            $stmtChk = $pdo->prepare("SELECT source, requires_contract FROM reservations WHERE booking_id = ? LIMIT 1");
+            $stmtChk->execute([$bookingId]);
+            $resRow = $stmtChk->fetch();
+            if ($resRow && (strtolower((string)$resRow['source']) !== 'direct' || (int)$resRow['requires_contract'] === 0)) {
+                http_response_code(400);
+                echo json_encode([
+                    "status" => "error",
+                    "sent" => false,
+                    "error" => "Le contrat de location est uniquement envoyé pour les réservations en direct (réservation OTA exclue)."
+                ]);
+                exit();
+            }
+        } catch (Exception $e) {
+            // Continue if table check is unavailable
+        }
+
         $safeName = htmlspecialchars($guestName, ENT_QUOTES, 'UTF-8');
         $safeBookingId = htmlspecialchars($bookingId, ENT_QUOTES, 'UTF-8');
         $safeCheckIn = htmlspecialchars($checkIn, ENT_QUOTES, 'UTF-8');

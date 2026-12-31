@@ -8,7 +8,8 @@ interface IgloohomeKeyAccessProps {
   bookingId: string;
   checkInDate: string;
   checkOutDate: string;
-  isUnlocked: boolean; // Contract + Identity + Deposit done
+  isUnlocked: boolean; // Contract (Direct only) + Identity + Deposit done
+  requiresContract?: boolean;
 }
 
 export const IgloohomeKeyAccess: React.FC<IgloohomeKeyAccessProps> = ({
@@ -16,6 +17,7 @@ export const IgloohomeKeyAccess: React.FC<IgloohomeKeyAccessProps> = ({
   checkInDate,
   checkOutDate,
   isUnlocked,
+  requiresContract = true,
 }) => {
   const [accessInfo, setAccessInfo] = useState<IgloohomeAccessInfo | null>(null);
   const [copiedPin, setCopiedPin] = useState(false);
@@ -52,7 +54,9 @@ export const IgloohomeKeyAccess: React.FC<IgloohomeKeyAccessProps> = ({
             <div className="text-xs text-rose-950 space-y-1 font-medium">
               <p className="font-bold text-rose-950 font-serif">Le code d'accès de la boîte à clés est verrouillé.</p>
               <p>
-                Pour afficher votre code PIN temporaire de la boîte à clés extérieure Igloohome, complétez la signature du contrat, la vérification d'identité et l'enregistrement de la caution.
+                {requiresContract
+                  ? "Pour afficher votre code PIN temporaire de la boîte à clés extérieure Igloohome, complétez la signature du contrat, la vérification d'identité et l'enregistrement de la caution."
+                  : "Pour afficher votre code PIN temporaire de la boîte à clés extérieure Igloohome, complétez la vérification d'identité et l'enregistrement de la caution si demandée."}
               </p>
             </div>
           </div>
