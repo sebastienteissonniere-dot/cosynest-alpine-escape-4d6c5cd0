@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   AlertCircle,
   ArrowUpRight,
+  ChevronRight,
   TrendingUp,
   Users,
 } from 'lucide-react';
@@ -28,12 +29,21 @@ export default function BackofficeDashboard() {
   const navigate = useNavigate();
   const [reservations, setReservations] = useState<Beds24Reservation[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadReservations = async () => {
+    setRefreshing(true);
+    try {
+      const data = await fetchAllReservations();
+      setReservations(data);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
 
   useEffect(() => {
-    fetchAllReservations().then((data) => {
-      setReservations(data);
-      setLoading(false);
-    });
+    loadReservations();
   }, []);
 
   const currentYear = new Date().getFullYear();
@@ -67,75 +77,117 @@ export default function BackofficeDashboard() {
 
         {/* ChargeAutomation Metrics KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-          <Card className="bg-white border-slate-200/80 shadow-sm rounded-2xl border-l-4 border-l-emerald-600">
-            <CardContent className="p-5 flex items-center justify-between">
-              <div>
-                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">CA Prévu ({currentYear})</p>
-                <p className="text-2xl font-extrabold text-emerald-600 mt-1">
-                  {user?.role === 'concierge' ? '•••• €' : formattedRevenue}
-                </p>
-                <p className="text-[11px] text-emerald-700 font-semibold mt-1">
-                  Année civile en cours
-                </p>
-              </div>
-              <div className="p-3 bg-emerald-50 text-emerald-600 rounded-2xl border border-emerald-100">
-                <TrendingUp className="w-6 h-6" />
-              </div>
-            </CardContent>
-          </Card>
-          <Card className="bg-white border-slate-200/80 shadow-sm rounded-2xl">
-            <CardContent className="p-5 flex items-center justify-between">
-              <div>
-                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Réservations Beds24</p>
-                <p className="text-3xl font-extrabold text-slate-900 mt-1">{reservations.length}</p>
-                <p className="text-[11px] text-indigo-600 font-semibold mt-1">
-                  {directBookings.length} Directes • {reservations.length - directBookings.length} OTA
-                </p>
-              </div>
-              <div className="p-3 bg-indigo-50 text-indigo-600 rounded-2xl border border-indigo-100">
-                <Calendar className="w-6 h-6" />
-              </div>
-            </CardContent>
-          </Card>
+          <Link
+            to="/backoffice/reservations?filter=revenue_year"
+            className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            aria-label={`Voir le détail du CA prévu ${currentYear}`}
+          >
+            <Card className="h-full bg-white border-slate-200/80 shadow-sm rounded-2xl border-l-4 border-l-emerald-600 cursor-pointer transition-all duration-200 group-hover:shadow-md group-hover:-translate-y-0.5 group-hover:border-emerald-300">
+              <CardContent className="p-5 flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">CA Prévu ({currentYear})</p>
+                  <p className="text-2xl font-extrabold text-emerald-600 mt-1">
+                    {user?.role === 'concierge' ? '•••• €' : formattedRevenue}
+                  </p>
+                  <p className="text-[11px] text-emerald-700 font-semibold mt-1 inline-flex items-center gap-0.5">
+                    <span>Année civile en cours</span>
+                    <ChevronRight className="w-3 h-3 opacity-60 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100" />
+                  </p>
+                </div>
+                <div className="p-3 bg-emerald-50 text-emerald-600 rounded-2xl border border-emerald-100 group-hover:bg-emerald-100/70 transition-colors">
+                  <TrendingUp className="w-6 h-6" />
+                </div>
+              </CardContent>
+            </Card>
+          </Link>
 
-          <Card className="bg-white border-slate-200/80 shadow-sm rounded-2xl">
-            <CardContent className="p-5 flex items-center justify-between">
-              <div>
-                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Contrats Signés</p>
-                <p className="text-3xl font-extrabold text-emerald-600 mt-1">{signedContracts.length}</p>
-                <p className="text-[11px] text-emerald-700 font-semibold mt-1">Conformité eIDAS PDF</p>
-              </div>
-              <div className="p-3 bg-emerald-50 text-emerald-600 rounded-2xl border border-emerald-100">
-                <FileCheck className="w-6 h-6" />
-              </div>
-            </CardContent>
-          </Card>
+          <Link
+            to="/backoffice/reservations"
+            className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            aria-label="Voir le détail des réservations Beds24"
+          >
+            <Card className="h-full bg-white border-slate-200/80 shadow-sm rounded-2xl cursor-pointer transition-all duration-200 group-hover:shadow-md group-hover:-translate-y-0.5 group-hover:border-indigo-300">
+              <CardContent className="p-5 flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Réservations Beds24</p>
+                  <p className="text-3xl font-extrabold text-slate-900 mt-1">{reservations.length}</p>
+                  <p className="text-[11px] text-indigo-600 font-semibold mt-1 inline-flex items-center gap-0.5">
+                    <span>{directBookings.length} Directes • {reservations.length - directBookings.length} OTA</span>
+                    <ChevronRight className="w-3 h-3 opacity-60 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100" />
+                  </p>
+                </div>
+                <div className="p-3 bg-indigo-50 text-indigo-600 rounded-2xl border border-indigo-100 group-hover:bg-indigo-100/70 transition-colors">
+                  <Calendar className="w-6 h-6" />
+                </div>
+              </CardContent>
+            </Card>
+          </Link>
 
-          <Card className="bg-white border-slate-200/80 shadow-sm rounded-2xl">
-            <CardContent className="p-5 flex items-center justify-between">
-              <div>
-                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Cautions Swikly</p>
-                <p className="text-3xl font-extrabold text-amber-600 mt-1">{authorizedDeposits.length}</p>
-                <p className="text-[11px] text-amber-700 font-semibold mt-1">Empreintes bloquées</p>
-              </div>
-              <div className="p-3 bg-amber-50 text-amber-600 rounded-2xl border border-amber-100">
-                <Shield className="w-6 h-6" />
-              </div>
-            </CardContent>
-          </Card>
+          <Link
+            to="/backoffice/reservations?filter=signed_contracts"
+            className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            aria-label="Voir le détail des contrats signés"
+          >
+            <Card className="h-full bg-white border-slate-200/80 shadow-sm rounded-2xl cursor-pointer transition-all duration-200 group-hover:shadow-md group-hover:-translate-y-0.5 group-hover:border-emerald-300">
+              <CardContent className="p-5 flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Contrats Signés</p>
+                  <p className="text-3xl font-extrabold text-emerald-600 mt-1">{signedContracts.length}</p>
+                  <p className="text-[11px] text-emerald-700 font-semibold mt-1 inline-flex items-center gap-0.5">
+                    <span>Conformité eIDAS PDF</span>
+                    <ChevronRight className="w-3 h-3 opacity-60 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100" />
+                  </p>
+                </div>
+                <div className="p-3 bg-emerald-50 text-emerald-600 rounded-2xl border border-emerald-100 group-hover:bg-emerald-100/70 transition-colors">
+                  <FileCheck className="w-6 h-6" />
+                </div>
+              </CardContent>
+            </Card>
+          </Link>
 
-          <Card className="bg-white border-slate-200/80 shadow-sm rounded-2xl">
-            <CardContent className="p-5 flex items-center justify-between">
-              <div>
-                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Codes Igloohome</p>
-                <p className="text-3xl font-extrabold text-sky-600 mt-1">{reservations.length}</p>
-                <p className="text-[11px] text-sky-700 font-semibold mt-1">Générés & Synchro</p>
-              </div>
-              <div className="p-3 bg-sky-50 text-sky-600 rounded-2xl border border-sky-100">
-                <Key className="w-6 h-6" />
-              </div>
-            </CardContent>
-          </Card>
+          <Link
+            to="/backoffice/inventories?filter=authorized_deposits"
+            className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+            aria-label="Voir le détail des cautions Swikly"
+          >
+            <Card className="h-full bg-white border-slate-200/80 shadow-sm rounded-2xl cursor-pointer transition-all duration-200 group-hover:shadow-md group-hover:-translate-y-0.5 group-hover:border-amber-300">
+              <CardContent className="p-5 flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Cautions Swikly</p>
+                  <p className="text-3xl font-extrabold text-amber-600 mt-1">{authorizedDeposits.length}</p>
+                  <p className="text-[11px] text-amber-700 font-semibold mt-1 inline-flex items-center gap-0.5">
+                    <span>Empreintes bloquées</span>
+                    <ChevronRight className="w-3 h-3 opacity-60 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100" />
+                  </p>
+                </div>
+                <div className="p-3 bg-amber-50 text-amber-600 rounded-2xl border border-amber-100 group-hover:bg-amber-100/70 transition-colors">
+                  <Shield className="w-6 h-6" />
+                </div>
+              </CardContent>
+            </Card>
+          </Link>
+
+          <Link
+            to="/backoffice/igloohome-keys"
+            className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+            aria-label="Voir le détail des codes Igloohome"
+          >
+            <Card className="h-full bg-white border-slate-200/80 shadow-sm rounded-2xl cursor-pointer transition-all duration-200 group-hover:shadow-md group-hover:-translate-y-0.5 group-hover:border-sky-300">
+              <CardContent className="p-5 flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Codes Igloohome</p>
+                  <p className="text-3xl font-extrabold text-sky-600 mt-1">{reservations.length}</p>
+                  <p className="text-[11px] text-sky-700 font-semibold mt-1 inline-flex items-center gap-0.5">
+                    <span>Générés & Synchro</span>
+                    <ChevronRight className="w-3 h-3 opacity-60 transition-transform group-hover:translate-x-0.5 group-hover:opacity-100" />
+                  </p>
+                </div>
+                <div className="p-3 bg-sky-50 text-sky-600 rounded-2xl border border-sky-100 group-hover:bg-sky-100/70 transition-colors">
+                  <Key className="w-6 h-6" />
+                </div>
+              </CardContent>
+            </Card>
+          </Link>
         </div>
 
         {/* Live Reservation Table ChargeAutomation style */}
@@ -144,8 +196,14 @@ export default function BackofficeDashboard() {
             <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
               <Building2 className="w-4 h-4 text-indigo-600" /> Suivi Automatisé des Séjours
             </CardTitle>
-            <Button size="sm" variant="outline" className="border-slate-300 text-slate-700 text-xs font-semibold rounded-xl bg-white">
-              <RefreshCw className="w-3.5 h-3.5 mr-1 text-indigo-600" /> Synchro Beds24
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={loadReservations}
+              disabled={refreshing}
+              className="border-slate-300 text-slate-700 text-xs font-semibold rounded-xl bg-white"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 mr-1 text-indigo-600 ${refreshing ? 'animate-spin' : ''}`} /> Synchro Beds24
             </Button>
           </CardHeader>
           <CardContent className="p-0">
