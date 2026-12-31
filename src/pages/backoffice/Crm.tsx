@@ -505,7 +505,7 @@ export default function BackofficeCrm() {
               <div>
                 <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Clients Réservés</p>
                 <p className="text-3xl font-extrabold text-slate-900 mt-1">{totalClients}</p>
-                <p className="text-[11px] text-indigo-600 font-semibold mt-1">Historique Beds24</p>
+                <p className="text-[11px] text-indigo-600 font-semibold mt-1">Historique séjours</p>
               </div>
               <div className="p-3 bg-indigo-50 text-indigo-600 rounded-2xl border border-indigo-100">
                 <Users className="w-6 h-6" />

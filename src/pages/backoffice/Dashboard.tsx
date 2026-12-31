@@ -104,12 +104,12 @@ export default function BackofficeDashboard() {
           <Link
             to="/backoffice/reservations"
             className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-            aria-label="Voir le détail des réservations Beds24"
+            aria-label="Voir le détail des réservations"
           >
             <Card className="h-full bg-white border-slate-200/80 shadow-sm rounded-2xl cursor-pointer transition-all duration-200 group-hover:shadow-md group-hover:-translate-y-0.5 group-hover:border-indigo-300">
               <CardContent className="p-5 flex items-center justify-between gap-2">
                 <div>
-                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Réservations Beds24</p>
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Réservations</p>
                   <p className="text-3xl font-extrabold text-slate-900 mt-1">{reservations.length}</p>
                   <p className="text-[11px] text-indigo-600 font-semibold mt-1 inline-flex items-center gap-0.5">
                     <span>{directBookings.length} Directes • {reservations.length - directBookings.length} OTA</span>
@@ -203,7 +203,7 @@ export default function BackofficeDashboard() {
               disabled={refreshing}
               className="border-slate-300 text-slate-700 text-xs font-semibold rounded-xl bg-white"
             >
-              <RefreshCw className={`w-3.5 h-3.5 mr-1 text-indigo-600 ${refreshing ? 'animate-spin' : ''}`} /> Synchro Beds24
+              <RefreshCw className={`w-3.5 h-3.5 mr-1 text-indigo-600 ${refreshing ? 'animate-spin' : ''}`} /> Actualiser
             </Button>
           </CardHeader>
           <CardContent className="p-0">

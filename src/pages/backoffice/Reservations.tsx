@@ -2,15 +2,35 @@ import React, { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ExternalLink, Copy, Check, CheckCircle2, AlertCircle, Shield, TrendingUp, FileCheck } from 'lucide-react';
+import {
+  ExternalLink,
+  Copy,
+  Check,
+  CheckCircle2,
+  AlertCircle,
+  Shield,
+  TrendingUp,
+  FileCheck,
+  Building2,
+  Globe,
+} from 'lucide-react';
 import { fetchAllReservations, Beds24Reservation } from '@/lib/beds24';
 import { useAuth } from '@/contexts/AuthContext';
 
 import { BackofficeHeader } from '@/components/backoffice/BackofficeHeader';
 
-type ReservationFilter = 'all' | 'Direct' | 'OTA' | 'signed_contracts' | 'revenue_year';
+type ScopeFilter = 'all' | 'signed_contracts' | 'revenue_year';
+type SourceFilter = 'all' | 'Direct' | 'OTA';
 
-const VALID_FILTERS: ReservationFilter[] = ['all', 'Direct', 'OTA', 'signed_contracts', 'revenue_year'];
+const VALID_SCOPES: ScopeFilter[] = ['all', 'signed_contracts', 'revenue_year'];
+const VALID_SOURCES: SourceFilter[] = ['all', 'Direct', 'OTA'];
+
+const formatEur = (amount: number) =>
+  new Intl.NumberFormat('fr-FR', {
+    style: 'currency',
+    currency: 'EUR',
+    maximumFractionDigits: 0,
+  }).format(amount);
 
 export default function BackofficeReservations() {
   const { user } = useAuth();
@@ -18,16 +38,27 @@ export default function BackofficeReservations() {
   const [reservations, setReservations] = useState<Beds24Reservation[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const rawFilter = searchParams.get('filter') as ReservationFilter | null;
-  const filterSource: ReservationFilter =
-    rawFilter && VALID_FILTERS.includes(rawFilter) ? rawFilter : 'all';
+  // Parse scope & source from URL (supports legacy ?filter=Direct / ?filter=OTA too)
+  const rawFilter = searchParams.get('filter');
+  const rawSource = searchParams.get('source');
 
-  const setFilterSource = (next: ReservationFilter) => {
-    if (next === 'all') {
-      setSearchParams({});
-    } else {
-      setSearchParams({ filter: next });
-    }
+  const scopeFilter: ScopeFilter =
+    rawFilter && VALID_SCOPES.includes(rawFilter as ScopeFilter)
+      ? (rawFilter as ScopeFilter)
+      : 'all';
+
+  const sourceFilter: SourceFilter =
+    rawSource && VALID_SOURCES.includes(rawSource as SourceFilter)
+      ? (rawSource as SourceFilter)
+      : rawFilter === 'Direct' || rawFilter === 'OTA'
+        ? rawFilter
+        : 'all';
+
+  const updateFilters = (nextScope: ScopeFilter, nextSource: SourceFilter) => {
+    const params: Record<string, string> = {};
+    if (nextScope !== 'all') params.filter = nextScope;
+    if (nextSource !== 'all') params.source = nextSource;
+    setSearchParams(params);
   };
 
   useEffect(() => {
@@ -36,34 +67,42 @@ export default function BackofficeReservations() {
 
   const currentYear = new Date().getFullYear();
 
-  const directCount = reservations.filter((r) => r.source === 'Direct').length;
-  const otaCount = reservations.filter((r) => r.source !== 'Direct').length;
-  const signedContractsCount = reservations.filter((r) => r.contractSigned).length;
-  const revenueYearReservations = reservations.filter((r) => {
+  const isInRevenueYear = (r: Beds24Reservation) => {
     if (!r.checkIn) return false;
     return new Date(r.checkIn).getFullYear() === currentYear && r.status !== 'cancelled';
-  });
-  const annualProjectedRevenue = revenueYearReservations.reduce(
-    (sum, r) => sum + (r.totalAmount || 0),
-    0
-  );
-  const formattedRevenue = new Intl.NumberFormat('fr-FR', {
-    style: 'currency',
-    currency: 'EUR',
-    maximumFractionDigits: 0,
-  }).format(annualProjectedRevenue);
+  };
 
-  const filtered = reservations.filter((r) => {
-    if (filterSource === 'all') return true;
-    if (filterSource === 'Direct') return r.source === 'Direct';
-    if (filterSource === 'OTA') return r.source !== 'Direct';
-    if (filterSource === 'signed_contracts') return Boolean(r.contractSigned);
-    if (filterSource === 'revenue_year') {
-      if (!r.checkIn) return false;
-      return new Date(r.checkIn).getFullYear() === currentYear && r.status !== 'cancelled';
-    }
+  const revenueYearAll = reservations.filter(isInRevenueYear);
+  const revenueYearDirect = revenueYearAll.filter((r) => r.source === 'Direct');
+  const revenueYearOta = revenueYearAll.filter((r) => r.source !== 'Direct');
+
+  const totalRevenueYear = revenueYearAll.reduce((sum, r) => sum + (r.totalAmount || 0), 0);
+  const directRevenueYear = revenueYearDirect.reduce((sum, r) => sum + (r.totalAmount || 0), 0);
+  const otaRevenueYear = revenueYearOta.reduce((sum, r) => sum + (r.totalAmount || 0), 0);
+
+  const directSharePct = totalRevenueYear > 0 ? Math.round((directRevenueYear / totalRevenueYear) * 100) : 0;
+  const otaSharePct = totalRevenueYear > 0 ? Math.round((otaRevenueYear / totalRevenueYear) * 100) : 0;
+
+  // Apply scope first to compute source counts matching current scope
+  const scopedReservations = reservations.filter((r) => {
+    if (scopeFilter === 'signed_contracts') return Boolean(r.contractSigned);
+    if (scopeFilter === 'revenue_year') return isInRevenueYear(r);
     return true;
   });
+
+  const scopedDirectCount = scopedReservations.filter((r) => r.source === 'Direct').length;
+  const scopedOtaCount = scopedReservations.filter((r) => r.source !== 'Direct').length;
+  const signedContractsCount = reservations.filter((r) => r.contractSigned).length;
+
+  const filtered = scopedReservations.filter((r) => {
+    if (sourceFilter === 'Direct') return r.source === 'Direct';
+    if (sourceFilter === 'OTA') return r.source !== 'Direct';
+    return true;
+  });
+
+  const filteredRevenue = filtered
+    .filter((r) => r.status !== 'cancelled')
+    .reduce((sum, r) => sum + (r.totalAmount || 0), 0);
 
   const copyGuestLink = (bookingId: string) => {
     const url = `${window.location.origin}/guest/${bookingId}`;
@@ -72,6 +111,8 @@ export default function BackofficeReservations() {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
+  const isConcierge = user?.role === 'concierge';
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans antialiased">
       {/* Top Header & Navigation Banner */}
@@ -79,68 +120,161 @@ export default function BackofficeReservations() {
 
       <div className="max-w-7xl mx-auto p-6 space-y-6">
 
-        {/* Filter buttons */}
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            onClick={() => setFilterSource('all')}
-            className={filterSource === 'all' ? 'bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm' : 'bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-medium rounded-xl'}
+        {/* CA Prévu par source (Total / Direct / OTA) */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <button
+            type="button"
+            onClick={() => updateFilters('revenue_year', 'all')}
+            className={`text-left rounded-2xl transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+              scopeFilter === 'revenue_year' && sourceFilter === 'all'
+                ? 'ring-2 ring-emerald-500 shadow-md'
+                : 'hover:shadow-md hover:-translate-y-0.5'
+            }`}
           >
-            Toutes ({reservations.length})
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => setFilterSource('Direct')}
-            className={filterSource === 'Direct' ? 'bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm' : 'bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-medium rounded-xl'}
+            <Card className="h-full bg-white border-slate-200/80 shadow-sm rounded-2xl border-l-4 border-l-emerald-600">
+              <CardContent className="p-5 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                    CA Prévu Total ({currentYear})
+                  </p>
+                  <p className="text-2xl font-extrabold text-emerald-600 mt-1">
+                    {isConcierge ? '•••• €' : formatEur(totalRevenueYear)}
+                  </p>
+                  <p className="text-[11px] text-emerald-700 font-semibold mt-1">
+                    {revenueYearAll.length} séjour(s) confirmé(s)
+                  </p>
+                </div>
+                <div className="p-3 bg-emerald-50 text-emerald-600 rounded-2xl border border-emerald-100">
+                  <TrendingUp className="w-6 h-6" />
+                </div>
+              </CardContent>
+            </Card>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => updateFilters('revenue_year', 'Direct')}
+            className={`text-left rounded-2xl transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+              scopeFilter === 'revenue_year' && sourceFilter === 'Direct'
+                ? 'ring-2 ring-indigo-500 shadow-md'
+                : 'hover:shadow-md hover:-translate-y-0.5'
+            }`}
           >
-            Directes ({directCount})
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => setFilterSource('OTA')}
-            className={filterSource === 'OTA' ? 'bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm' : 'bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-medium rounded-xl'}
+            <Card className="h-full bg-white border-slate-200/80 shadow-sm rounded-2xl border-l-4 border-l-indigo-600">
+              <CardContent className="p-5 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                    CA Prévu — Direct ({currentYear})
+                  </p>
+                  <p className="text-2xl font-extrabold text-indigo-600 mt-1">
+                    {isConcierge ? '•••• €' : formatEur(directRevenueYear)}
+                  </p>
+                  <p className="text-[11px] text-indigo-700 font-semibold mt-1">
+                    {revenueYearDirect.length} séjour(s) • {directSharePct}% du CA
+                  </p>
+                </div>
+                <div className="p-3 bg-indigo-50 text-indigo-600 rounded-2xl border border-indigo-100">
+                  <Building2 className="w-6 h-6" />
+                </div>
+              </CardContent>
+            </Card>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => updateFilters('revenue_year', 'OTA')}
+            className={`text-left rounded-2xl transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
+              scopeFilter === 'revenue_year' && sourceFilter === 'OTA'
+                ? 'ring-2 ring-amber-500 shadow-md'
+                : 'hover:shadow-md hover:-translate-y-0.5'
+            }`}
           >
-            Plateformes OTA ({otaCount})
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => setFilterSource('signed_contracts')}
-            className={filterSource === 'signed_contracts' ? 'bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm' : 'bg-white hover:bg-emerald-50 border border-slate-200 text-slate-600 text-xs font-medium rounded-xl'}
-          >
-            <FileCheck className="w-3.5 h-3.5 mr-1" /> Contrats Signés ({signedContractsCount})
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => setFilterSource('revenue_year')}
-            className={filterSource === 'revenue_year' ? 'bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm' : 'bg-white hover:bg-emerald-50 border border-slate-200 text-slate-600 text-xs font-medium rounded-xl'}
-          >
-            <TrendingUp className="w-3.5 h-3.5 mr-1" /> CA Prévu {currentYear} ({revenueYearReservations.length})
-          </Button>
+            <Card className="h-full bg-white border-slate-200/80 shadow-sm rounded-2xl border-l-4 border-l-amber-500">
+              <CardContent className="p-5 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                    CA Prévu — OTA ({currentYear})
+                  </p>
+                  <p className="text-2xl font-extrabold text-amber-600 mt-1">
+                    {isConcierge ? '•••• €' : formatEur(otaRevenueYear)}
+                  </p>
+                  <p className="text-[11px] text-amber-700 font-semibold mt-1">
+                    {revenueYearOta.length} séjour(s) • {otaSharePct}% du CA (Airbnb / Booking)
+                  </p>
+                </div>
+                <div className="p-3 bg-amber-50 text-amber-600 rounded-2xl border border-amber-100">
+                  <Globe className="w-6 h-6" />
+                </div>
+              </CardContent>
+            </Card>
+          </button>
         </div>
 
-        {/* Contextual Summary Banner when filtering by Revenue Year */}
-        {filterSource === 'revenue_year' && (
-          <Card className="bg-emerald-50/70 border-emerald-200 shadow-sm rounded-2xl">
-            <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-emerald-100 text-emerald-700 rounded-xl">
-                  <TrendingUp className="w-5 h-5" />
-                </div>
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
-                    Détail du Chiffre d&apos;Affaires Prévu — {currentYear}
-                  </p>
-                  <p className="text-xs text-emerald-700">
-                    {revenueYearReservations.length} séjour(s) confirmé(s) sur l&apos;année civile {currentYear} (hors annulations)
-                  </p>
-                </div>
-              </div>
-              <p className="text-2xl font-extrabold text-emerald-700">
-                {user?.role === 'concierge' ? '•••• €' : formattedRevenue}
-              </p>
-            </CardContent>
-          </Card>
-        )}
+        {/* Filter Controls: Scope + Source */}
+        <div className="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Vue :</span>
+            <Button
+              size="sm"
+              onClick={() => updateFilters('all', sourceFilter)}
+              className={scopeFilter === 'all' ? 'bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm' : 'bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-medium rounded-xl'}
+            >
+              Toutes ({reservations.length})
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => updateFilters('revenue_year', sourceFilter)}
+              className={scopeFilter === 'revenue_year' ? 'bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm' : 'bg-slate-50 hover:bg-emerald-50 border border-slate-200 text-slate-600 text-xs font-medium rounded-xl'}
+            >
+              <TrendingUp className="w-3.5 h-3.5 mr-1" /> CA Prévu {currentYear} ({revenueYearAll.length})
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => updateFilters('signed_contracts', sourceFilter)}
+              className={scopeFilter === 'signed_contracts' ? 'bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm' : 'bg-slate-50 hover:bg-emerald-50 border border-slate-200 text-slate-600 text-xs font-medium rounded-xl'}
+            >
+              <FileCheck className="w-3.5 h-3.5 mr-1" /> Contrats Signés ({signedContractsCount})
+            </Button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Source :</span>
+            <Button
+              size="sm"
+              onClick={() => updateFilters(scopeFilter, 'all')}
+              className={sourceFilter === 'all' ? 'bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl shadow-sm' : 'bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-medium rounded-xl'}
+            >
+              Toutes ({scopedReservations.length})
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => updateFilters(scopeFilter, 'Direct')}
+              className={sourceFilter === 'Direct' ? 'bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm' : 'bg-slate-50 hover:bg-indigo-50 border border-slate-200 text-slate-600 text-xs font-medium rounded-xl'}
+            >
+              Directes ({scopedDirectCount})
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => updateFilters(scopeFilter, 'OTA')}
+              className={sourceFilter === 'OTA' ? 'bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-xl shadow-sm' : 'bg-slate-50 hover:bg-amber-50 border border-slate-200 text-slate-600 text-xs font-medium rounded-xl'}
+            >
+              OTA ({scopedOtaCount})
+            </Button>
+          </div>
+        </div>
+
+        {/* Active selection total bar */}
+        <div className="flex items-center justify-between text-xs text-slate-600 px-1">
+          <span>
+            <strong className="text-slate-900">{filtered.length}</strong> réservation(s) affichée(s)
+            {sourceFilter !== 'all' ? ` • Source : ${sourceFilter === 'Direct' ? 'Directe' : 'OTA'}` : ''}
+            {scopeFilter === 'revenue_year' ? ` • Année ${currentYear}` : ''}
+            {scopeFilter === 'signed_contracts' ? ' • Contrats signés' : ''}
+          </span>
+          <span className="font-bold text-slate-900">
+            Total sélection : <span className="text-emerald-700">{isConcierge ? '•••• €' : formatEur(filteredRevenue)}</span>
+          </span>
+        </div>
 
         {/* Reservation List */}
         <div className="space-y-4">
@@ -153,7 +287,7 @@ export default function BackofficeReservations() {
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => setFilterSource('all')}
+                  onClick={() => updateFilters('all', 'all')}
                   className="rounded-xl text-xs font-semibold"
                 >
                   Afficher toutes les réservations
@@ -185,15 +319,15 @@ export default function BackofficeReservations() {
                       ) : null}
                       {res.depositStatus === 'authorized' && (
                         <span className="inline-flex items-center gap-1 text-amber-700 font-bold bg-amber-50 px-2 py-0.5 rounded-full text-[11px] border border-amber-200">
-                          <Shield className="w-3 h-3 text-amber-600" /> Caution Swikly Active{user?.role !== 'concierge' ? ` (${res.depositAmount} €)` : ''}
+                          <Shield className="w-3 h-3 text-amber-600" /> Caution Swikly Active{!isConcierge ? ` (${res.depositAmount} €)` : ''}
                         </span>
                       )}
                     </div>
                     <p className="text-xs text-slate-500 font-medium">
-                      ID Beds24 : <span className="font-mono text-indigo-600 font-bold">{res.bookingId}</span> | {res.guestEmail} | {res.guestPhone}
+                      Réf. : <span className="font-mono text-indigo-600 font-bold">{res.bookingId}</span> | {res.guestEmail} | {res.guestPhone}
                     </p>
                     <p className="text-xs text-slate-700 font-medium">
-                      Période du séjour : <strong className="text-slate-900">{res.checkIn}</strong> au <strong className="text-slate-900">{res.checkOut}</strong> ({res.numberOfGuests} personnes{user?.role !== 'concierge' ? ` - ${res.totalAmount} €` : ''})
+                      Période du séjour : <strong className="text-slate-900">{res.checkIn}</strong> au <strong className="text-slate-900">{res.checkOut}</strong> ({res.numberOfGuests} personnes{!isConcierge ? ` - ${formatEur(res.totalAmount || 0)}` : ''})
                     </p>
                   </div>
 

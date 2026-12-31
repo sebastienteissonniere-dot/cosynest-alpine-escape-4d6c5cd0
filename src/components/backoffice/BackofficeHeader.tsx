@@ -22,7 +22,7 @@ export function BackofficeHeader({ activeTab, rightElement }: BackofficeHeaderPr
             <div className="flex items-center gap-2">
               <h1 className="text-xl font-serif font-bold text-slate-900 tracking-tight">Chalet CosyNest</h1>
               <span className="text-[11px] font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-200">
-                Backoffice Beds24
+                Backoffice
               </span>
             </div>
             <p className="text-xs text-slate-500 font-medium">
@@ -77,7 +77,7 @@ export function BackofficeHeader({ activeTab, rightElement }: BackofficeHeaderPr
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 text-xs font-medium rounded-xl'
               }
             >
-              Réservations Beds24
+              Réservations
             </Button>
           </Link>
           <Link to="/backoffice/igloohome-keys">
